@@ -48,6 +48,7 @@ type Node struct {
 	HostKey string // SHA256:..., confirmed by the owner
 	Entries []*Entry
 	Exits   []*Exit
+	Fine    Fine
 }
 
 // Entry is a way into a node.
@@ -56,11 +57,13 @@ type Entry struct {
 	Protocol string
 	Port     int
 	Revision int              // of its keys
+	Links    bool             // other nodes come in here and not through the usual one
 	Fields   map[string]Field // of the protocol
+	Fine     Fine
 }
 
 // EntryFields are the fields of an entry that do not belong to its protocol.
-var EntryFields = []string{"name", "note", "off", "protocol", "port", "revision", "xray", "profile"}
+var EntryFields = []string{"name", "note", "off", "protocol", "port", "revision", "links", "xray"}
 
 // Field is a setting of a protocol as it stands in the file.
 type Field struct {

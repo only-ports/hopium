@@ -46,6 +46,9 @@ type App struct {
 	// Dial connects from here, to see whether a node can be reached.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 
+	// Lookup finds the addresses of a name.
+	Lookup func(ctx context.Context, name string) ([]string, error)
+
 	Web  *http.Client      // for lists of filters
 	Wait time.Duration     // for another command that works in this folder
 	Step func(name string) // is told what is being done: connect, programs or apply
@@ -112,6 +115,9 @@ func (a *App) load() (err error) {
 		a.Data = func(ctx context.Context, arch, name string) ([]byte, error) {
 			return programs.Data(ctx, a.Cache, arch, name)
 		}
+	}
+	if a.Lookup == nil {
+		a.Lookup = net.DefaultResolver.LookupHost
 	}
 	if a.Web == nil {
 		a.Web = http.DefaultClient

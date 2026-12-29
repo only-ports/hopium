@@ -7,6 +7,7 @@
   import Callout from "../parts/Callout.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import Field from "../parts/Field.svelte";
+  import FineField from "../parts/FineField.svelte";
   import Icon from "../parts/Icon.svelte";
   import Problems from "../parts/Problems.svelte";
   import Submit from "../parts/Submit.svelte";
@@ -21,6 +22,9 @@
   let port = $state("");
   let fields = $state<Record<string, string>>({});
   let isTried = $state(false);
+  let xray = $state("");
+  let isLinking = $state(false);
+  const linkers = $derived(server.entries.filter((e) => fleet.protocol(e.protocol)?.links));
 
   const info = $derived(fleet.protocol(protocol));
   const names = $derived(Object.keys(info?.fields ?? {}).sort((a, b) => Number(info?.fields[a].advanced) - Number(info?.fields[b].advanced)));
@@ -49,7 +53,7 @@
     isTried = false;
     task.problems = [];
     if (entry) {
-      [protocol, port, fields] = [entry.protocol, String(entry.port), { ...entry.fields }];
+      [protocol, port, fields, xray, isLinking] = [entry.protocol, String(entry.port), { ...entry.fields }, entry.fine, entry.links];
       return;
     }
     [offer, protocol] = [undefined, ""];
@@ -66,8 +70,9 @@
     e.preventDefault();
     isTried = true;
     if (badPort || noSite) return;
-    const body = { protocol, port: Number(port), fields: $state.snapshot(fields) };
-    const done = await task.run(() => (entry ? call("PATCH /servers/{id}/entries/{entry}", { id: server.id, entry: entry.id, body }) : call("POST /servers/{id}/entries", { id: server.id, body })));
+    const own = $state.snapshot(fields);
+    const edit = { port: Number(port), fields: own, fine: xray === entry?.fine ? undefined : xray, links: isLinking === entry?.links ? undefined : isLinking };
+    const done = await task.run(() => (entry ? call("PATCH /servers/{id}/entries/{entry}", { id: server.id, entry: entry.id, body: edit }) : call("POST /servers/{id}/entries", { id: server.id, body: { protocol, port: Number(port), fields: own } })));
     if (!done) return;
     open = false;
     await fleet.look(server, true);
@@ -103,7 +108,9 @@
         {#snippet children(field)}<input class="input port" inputmode="numeric" maxlength="5" {...field} bind:value={port} />{/snippet}
       </Field>
       {#each main as name (name)}{@render setting(name)}{/each}
-      {#if fine.length}<details><summary class="link">{t("entry.fine")}</summary><div class="form">{#each fine as name (name)}{@render setting(name)}{/each}</div></details>{/if}
+      {#if fine.length || entry}<details><summary class="link">{t("entry.fine")}</summary><div class="form">{#each fine as name (name)}{@render setting(name)}{/each}
+        {#if entry && info.links && linkers.length > 1}<label class="check-line"><input class="check" type="checkbox" bind:checked={isLinking} /><span>{t("entry.links")}<span class="muted small">{t("entry.linksAbout")}</span></span></label>{/if}
+        {#if entry && !info.tellsList}<FineField bind:value={xray} kind="entry" />{/if}</div></details>{/if}
       {#if entry}<Callout level="warning">{t("entry.newLinks")}</Callout>{/if}
       <Problems list={task.problems} />
       <Submit {task} text={entry ? t("save") : t("entry.add")} oncancel={() => (open = false)} />

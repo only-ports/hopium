@@ -102,15 +102,23 @@ func (a *App) lists(f *fleet.Fleet, n *fleet.Node) (map[string]gateconfig.List, 
 	if !slices.Contains(knowing[:min(len(knowing), listNodes)], n.ID) {
 		return nil, nil
 	}
+	spent, err := a.spent()
+	if err != nil {
+		return nil, err
+	}
+	hasPages := domainOf(n) != ""
 	mark := sha256.Sum256(append([]byte("lists of a fleet"), a.seed[:]...))
 	out := map[string]gateconfig.List{}
 	for _, u := range f.Uses(n) {
 		if _, done := out[u.Profile.ID]; done {
 			continue
 		}
-		list := gateconfig.List{ID: u.Profile.ID + "@" + hex.EncodeToString(mark[:6]), Title: u.Profile.Title(), Servers: []gateconfig.Server{}}
+		list := gateconfig.List{ID: u.Profile.ID + "@" + hex.EncodeToString(mark[:6]), Title: u.Profile.Title(), Spent: spent[u.Profile.ID], Servers: []gateconfig.Server{}}
 		if until := f.UntilOf(u.Profile); !until.IsZero() {
 			list.Until = until.Format(time.DateOnly)
+		}
+		if hasPages {
+			list.Page = a.seed.Page(u.Profile.ID, u.Profile.Revision)
 		}
 		for _, p := range all {
 			if list.Servers, err = a.listOf(list.Servers, p, u.Profile.ID); err != nil {

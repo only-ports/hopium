@@ -96,7 +96,8 @@
     "stopped": "Stopped",
     "trouble": "Needs a look",
     "waiting": "Changes wait",
-    "closed": "Ports are closed"
+    "closed": "Ports are closed",
+    "blocked": "Looks blocked"
   },
   "overview": {
     "title": "Overview",
@@ -211,7 +212,13 @@
     "fine": "Fine settings",
     "newLinks": "Links change with these settings. The Placebo app learns the new ones by itself while another entry works, everybody else who uses this entry needs a new one",
     "remove": "Delete {{name}}?",
-    "removeAbout": "Links of this entry stop working when the change is applied. Other entries stay"
+    "removeAbout": "Links of this entry stop working when the change is applied. Other entries stay",
+    "links": "Other servers come in here",
+    "linksAbout": "In routes through several servers. Otherwise it is VLESS XHTTP or VLESS",
+    "works": "works from here, {{ms}} ms",
+    "silent": "does not answer from here",
+    "freezes": "begins and freezes",
+    "unknown": "can not be checked from here"
   },
   "protocols": {
     "vless-xhttp": "Looks like a visit to an ordinary site and keeps few connections. The first one to try",
@@ -243,6 +250,10 @@
     "mtu": {
       "label": "Size of a packet",
       "hint": "A bigger one is a bit faster, but does not fit into every network"
+    },
+    "domain": {
+      "label": "Your own domain",
+      "hint": "A name that leads to this server, for example vpn.example.org. With it everybody gets one link that renews itself, also in v2rayNG and Happ. Needs port 443. The certificate comes from Let's Encrypt, you agree to its terms by this"
     }
   },
   "access": {
@@ -403,7 +414,11 @@
       "backup-password": "The password for backups is set",
       "backup-taken": "A backup was downloaded",
       "restored": "The panel was restored from a backup",
-      "test-message": "Hopium: messages come here"
+      "test-message": "Hopium: messages come here",
+      "entry-blocked": "{{name}}: {{protocol}} does not work from the place of the panel, it looks like a block",
+      "entry-back": "{{name}}: {{protocol}} works again",
+      "key-added": "A key for programs was made: {{name}}",
+      "key-removed": "A key for programs was deleted"
     }
   },
   "problems": {
@@ -648,11 +663,11 @@
     "test": "Send a test",
     "sent": "Sent",
     "what": "What to tell about",
-    "servers": "Servers: silent, back, did not take changes",
+    "servers": "Servers: silent, back, looks blocked, did not take changes",
     "access": "Access: ends in 3 days, has ended",
     "traffic": "Limits: 80% used, used up",
     "lists": "Lists from the network have changed",
-    "login": "Logins to the panel"
+    "login": "Logins to the panel and new keys"
   },
   "backups": {
     "title": "Backups",
@@ -675,5 +690,51 @@
     "do": "Restore",
     "fresh": "Start anew",
     "old": "No backup for more than two days"
+  },
+  "fine": {
+    "title": "Fine settings",
+    "about": "Settings of Xray in YAML, they are laid over what Hopium has made. Leave it empty if everything works",
+    "fields": "What can be here",
+    "none": "nothing of your own",
+    "label": "Settings of Xray"
+  },
+  "blocked": {
+    "title": "Looks like a block",
+    "about": "The server itself works, but these entries do not work from the place of the panel: {{list}}. From other networks they may",
+    "all": "No entry works from here. People who have only this server can not connect",
+    "port": "Another port",
+    "protocol": "One more protocol",
+    "address": "New address or another machine",
+    "move": "The keys stay, so with one link that renews itself people notice nothing. Others need new links. On a new machine first run the command below, then press \"Install\" here",
+    "isNew": "It is another machine",
+    "isNewAbout": "Its fingerprint will be asked for anew"
+  },
+  "page": {
+    "title": "One link for everything",
+    "about": "It opens a page with everything to set up a phone, and apps learn about changes through it by themselves. It is only for {{name}}: whoever has it can connect",
+    "others": "Separate links"
+  },
+  "keys": {
+    "title": "Keys for programs",
+    "about": "A bot or a script can do the same as these pages",
+    "add": "New key",
+    "name": "What it is for",
+    "level": "What it may do",
+    "look": "look",
+    "access": "hand out access",
+    "all": "everything except settings and removing servers",
+    "group": "For which group",
+    "anyGroup": "for all",
+    "once": "Copy it now, it is shown only once",
+    "never": "not used yet",
+    "seen": "used {{time}}",
+    "until": "until {{date}}",
+    "delete": "Delete the key “{{name}}”?",
+    "deleteAbout": "Programs with it stop working"
+  },
+  "search": {
+    "title": "Search",
+    "hint": "Servers, routes, people, sites, settings",
+    "none": "Nothing found"
   }
 }

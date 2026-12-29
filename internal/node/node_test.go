@@ -95,7 +95,9 @@ func TestRender(t *testing.T) {
 	var names []string
 	for _, in := range x.Inbounds {
 		for _, u := range in.Settings.Clients {
-			names = append(names, in.Tag+" "+u.Email)
+			if u.Email != checkName {
+				names = append(names, in.Tag+" "+u.Email)
+			}
 		}
 	}
 	if want := []string{"entry:vless anna|home", "entry:vless boris|home", "gate anna|home", "gate boris|home"}; !slices.Equal(names, want) {
@@ -105,7 +107,7 @@ func TestRender(t *testing.T) {
 		t.Error("what no rule knows has to end")
 	}
 	// Nobody at another node learns these keys.
-	if other := config(t, small, "two"); bytes.Contains(other.Xray, []byte(x.Inbounds[1].Settings.Clients[1].ID)) {
+	if other := config(t, small, "two"); bytes.Contains(other.Xray, []byte(x.Inbounds[1].Settings.Clients[0].ID)) {
 		t.Error("two nodes have the same key of a profile")
 	}
 	list := string(render(c.List))

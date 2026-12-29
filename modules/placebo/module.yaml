@@ -4,8 +4,13 @@ about: Placebo looks like a browser that visits an ordinary site. It opens new s
 runs: gate
 network: tcp
 port: 8443
+links: 1
 apps: [Placebo]
 fields:
+  domain:
+    type: domain
+    optional: true
+    hint: a name of your own that leads to this server. With it people get one link that renews itself
   server_name:
     type: site
     default: www.example.org

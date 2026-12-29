@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="{{.Language}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{.Title}}</title>
+<style>
+:root { --text: #0f0f0f; --soft: #525252; --line: #dedede; --page: #fff; --ink: #0f0f0f; --on-ink: #fff; }
+@media (prefers-color-scheme: dark) { :root { --text: #f2f2f2; --soft: #b0b0b0; --line: #2b2b2b; --page: #0a0a0a; --ink: #fff; --on-ink: #0a0a0a; } }
+body { margin: 0 auto; max-width: 440px; padding: 40px 20px; background: var(--page); color: var(--text); font: 16px/24px system-ui, sans-serif; }
+h1 { margin: 0 0 24px; font-size: 24px; line-height: 30px; }
+h2 { margin: 28px 0 10px; font-size: 16px; }
+p { margin: 8px 0; color: var(--soft); }
+a { display: block; margin: 8px 0; padding: 11px 16px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-weight: 500; text-align: center; text-decoration: none; }
+a.main { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
+code { display: block; margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; line-height: 19px; word-break: break-all; user-select: all; }
+</style>
+</head>
+<body>
+<h1>{{.Title}}</h1>
+{{if .Over}}<p>{{.Over}}</p>{{else}}
+{{if .Placebo}}<a class="main" href="{{.Placebo}}">{{.T.placebo}}</a>{{end}}
+{{if .Happ}}
+<h2>1. {{.T.install}}</h2>
+<a href="https://github.com/2dust/v2rayNG/releases/latest" rel="noreferrer">v2rayNG, {{.T.android}}</a>
+<a href="https://apps.apple.com/app/id6504287215" rel="noreferrer">Happ, {{.T.iphone}}</a>
+<h2>2. {{.T.add}}</h2>
+<a class="main" href="{{.V2rayNG}}">v2rayNG</a>
+<a class="main" href="{{.Happ}}">Happ</a>
+<p>{{.T.one}}</p>
+<p>{{.T.copy}}</p>
+<code>{{.Address}}</code>
+{{end}}{{end}}
+</body>
+</html>

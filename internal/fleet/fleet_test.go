@@ -82,6 +82,7 @@ func TestMistakes(t *testing.T) {
 		{"2027-03-01", "2027-03-01\n    off: maybe", "field-not-flag", 19},
 		{"2027-03-01", "2027-03-01\nremoved:\n  anna-7k3f: {revision: 1}", "id-used-before", 15},
 		{"2027-03-01", "2027-03-01\n    number: 1\nremoved:\n  bob-1: {number: 1}", "number-taken", 21},
+		{"name: Warsaw", "xray: {api: {tag: x}}", "fine-unknown", 4},
 		{"name: Warsaw", "name: &x Warsaw", "file-anchor", 4},
 		{"name: Warsaw", "name: [", "file-syntax", 0},
 		{"name: Warsaw", "name: [a]", "field-not-text", 4},
@@ -111,17 +112,14 @@ func TestSeveralMistakes(t *testing.T) {
 	}
 }
 
-// The full example has the final shape: everything in it is known, and only what is not built yet is refused.
+// The full example shows everything that can stand in the file.
 func TestExample(t *testing.T) {
 	data, err := os.ReadFile("../../hopium.example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = Parse("hopium.example.yaml", data)
-	for _, p := range err.(problem.List) {
-		if p.Code != "not-built-yet" {
-			t.Error(p)
-		}
+	if _, err := Parse("hopium.example.yaml", data); err != nil {
+		t.Error(err)
 	}
 }
 

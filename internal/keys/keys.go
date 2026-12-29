@@ -94,6 +94,18 @@ func (s Seed) Link(node, entry, from, way string, revision int) Scope {
 	return Scope{s, []string{"link", node, entry, from, way, strconv.Itoa(revision)}}
 }
 
+// Inside is the password between the Xray and the gate of a node for a link to another one.
+func (s Seed) Inside(node, to, way string) string {
+	k, _ := Scope{s, []string{"inside", node, to, way}}.Make(Hex, "password")
+	return k[""]
+}
+
+// Page is the secret part of the address where a profile lies for ordinary apps.
+func (s Seed) Page(profile string, revision int) string {
+	k, _ := Scope{s, []string{"page", profile, strconv.Itoa(revision)}}.Make(Secret, "path")
+	return k[""]
+}
+
 // The kind is a part of the label: a public key must not share a byte with a secret one.
 func (s Scope) bytes(kind, name string, more ...string) []byte {
 	label, _ := json.Marshal(slices.Concat(s.label, []string{kind, name}, more))

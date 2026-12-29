@@ -151,6 +151,38 @@ func TestRoutes(t *testing.T) {
 	on(2, "systemctl start hopium-node-xray")
 	w.soon(d, "any.example.com", second, "the first one is back")
 
+	// The same through Placebo: Warsaw and Paris get an entry of it, and Paris takes Warsaw in there.
+	for _, name := range []string{"Warsaw", "Paris"} {
+		w.ok(a.AddEntry(ctx, app.NewEntry{Server: name, Protocol: "placebo"}))
+	}
+	f, _, err = a.Read()
+	w.ok(err)
+	yes, no := true, false
+	placebo := f.Node(ids["Paris"]).Entries[1].ID
+	w.ok(a.EditEntry(ctx, "Paris", placebo, app.EntryEdit{Links: &yes}))
+	w.ok(a.Apply(ctx, "Paris"))
+	w.ok(a.Apply(ctx, "Warsaw"))
+	w.soon(d, "any.example.com", second, "a link of Placebo")
+	w.leaves(d, "work.example.com", w.here, "an exit next to a link of Placebo")
+	ways, err = a.Ways(f.Profiles[0].ID)
+	w.ok(err)
+	for _, x := range ways {
+		if strings.HasPrefix(x.Title, "Far Placebo") {
+			text, err := x.Text(0)
+			w.ok(err)
+			c, err := w.open(text)(ctx, "udp", net.JoinHostPort(w.here, "5353"))
+			w.ok(err)
+			_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+			_, _ = c.Write([]byte("over two servers"))
+			b := make([]byte, 100)
+			if n, err := c.Read(b); string(b[:n]) != "over two servers" {
+				t.Errorf("UDP over a link of Placebo: %q %v", b[:n], err)
+			}
+			c.Close()
+		}
+	}
+	w.ok(a.EditEntry(ctx, "Paris", placebo, app.EntryEdit{Links: &no}))
+
 	// Three at a place, two of them are nowhere.
 	path := filepath.Join(a.Dir, "hopium.yaml")
 	text, err := os.ReadFile(path)

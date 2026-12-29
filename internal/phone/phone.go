@@ -1,6 +1,6 @@
-// Package phonetest plays a phone with AmneziaWG in tests: it reads the file somebody gets and connects with
-// nothing else. Only tests import it.
-package phonetest
+// Package phone plays a phone with AmneziaWG: it reads the file somebody gets and connects with nothing else. The panel
+// looks this way whether an entry works, and so do the tests.
+package phone
 
 import (
 	"context"

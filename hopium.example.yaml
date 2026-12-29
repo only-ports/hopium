@@ -14,7 +14,7 @@ nodes:
     entries:
       vless-xhttp-8c1m:
         protocol: vless-xhttp # what a new server gets
-        port: 443
+        port: 8443
         site: www.example.com # somebody else's site the entry stands behind
         fingerprint: chrome
         connections: 2 # how many an app keeps
@@ -25,7 +25,8 @@ nodes:
       placebo-2d9x:
         name: Spare port
         protocol: placebo
-        port: 8443
+        port: 443
+        domain: vpn.example.org # your own, then everybody has one link that renews itself
       amneziawg-7q4c:
         protocol: amneziawg
         port: 443 # over UDP, so it does not meet the one above
@@ -39,12 +40,15 @@ nodes:
       vless-6h2p:
         protocol: vless
         port: 443
-        site: www.example.org # other servers come in here too
+        site: www.example.org
+        links: true # other servers come in here, not through the usual one
       vless-xhttp-4j8s:
         protocol: vless-xhttp
         port: 8443
         site: www.example.org
         off: true # keys and settings stay
+    xray: # the same for the whole server
+      policy: {levels: {0: {connIdle: 600}}}
     exits: # ways out besides its own address
       office-5r7t:
         name: Office

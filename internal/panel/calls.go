@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/only-ports/hopium/internal/api"
+	"github.com/only-ports/hopium/internal/fleet"
 	"github.com/only-ports/hopium/internal/problem"
 	"github.com/only-ports/hopium/internal/store"
 )
@@ -18,6 +19,7 @@ type request struct {
 	*http.Request
 	w       http.ResponseWriter
 	session *store.Session // nil before the login
+	key     *store.Key     // of a program, instead of a login
 }
 
 // Who may make a call.
@@ -59,7 +61,19 @@ func on[In, Out any](p *Panel, path string, who access, f func(r *request, in In
 			if r.session, err = p.session(hr); err != nil {
 				return out, err
 			}
-			if who != anybody && r.session == nil || who == owner && !r.session.Whole {
+			if r.session == nil && who == owner {
+				if r.key, err = p.key(hr); err != nil {
+					return out, err
+				}
+			}
+			if r.key != nil {
+				if !allowed(r.key, path) {
+					return out, refuse(http.StatusForbidden, "key-weak")
+				}
+				if err := p.mine(r); err != nil {
+					return out, err
+				}
+			} else if who != anybody && r.session == nil || who == owner && !r.session.Whole {
 				return out, refuse(http.StatusUnauthorized, "login-needed")
 			}
 			if hr.Method != http.MethodGet && reflect.TypeFor[In]() != reflect.TypeFor[api.None]() {
@@ -165,6 +179,7 @@ func (p *Panel) register() {
 	on(p, "GET /servers/{id}/look", owner, p.look)
 	on(p, "GET /servers/{id}/offer", owner, p.offer)
 	on(p, "POST /servers/{id}/apply", owner, p.apply)
+	on(p, "POST /servers/{id}/check", owner, p.check)
 	on(p, "POST /servers/{id}/improve", owner, p.improve)
 	on(p, "POST /servers/{id}/remove", owner, p.removeServer)
 	on(p, "POST /servers/{id}/entries", owner, p.addEntry)
@@ -185,6 +200,10 @@ func (p *Panel) register() {
 	on(p, "POST /filters", owner, p.addFilter)
 	on(p, "PATCH /filters/{id}", owner, p.editFilter)
 	on(p, "DELETE /filters/{id}", owner, p.removeFilter)
+	on(p, "GET /fine-fields", owner, func(*request, api.None) (out api.FineFields, err error) {
+		out.Server, out.Entry = fleet.FineFields()
+		return out, nil
+	})
 	on(p, "GET /ready-lists", owner, func(r *request, _ api.None) ([]string, error) { return p.app().ReadyLists(r.Context()) })
 	on(p, "POST /rule-sets", owner, p.addRuleSet)
 	on(p, "PATCH /rule-sets/{id}", owner, p.editRuleSet)
@@ -199,6 +218,7 @@ func (p *Panel) register() {
 	on(p, "DELETE /profiles/{id}", owner, p.removeProfile)
 	on(p, "POST /profiles/{id}/replace", owner, p.replaceKeys)
 	on(p, "GET /profiles/{id}/links", owner, p.links)
+	on(p, "GET /profiles/{id}/page", owner, p.page)
 	on(p, "POST /profiles/{id}/phones", owner, p.phone)
 	on(p, "GET /profiles/{id}/arrived", owner, p.arrived)
 
@@ -207,6 +227,9 @@ func (p *Panel) register() {
 	on(p, "POST /settings/spare-codes", owner, p.spareCodes)
 	on(p, "POST /settings/language", owner, p.language)
 	on(p, "POST /settings/log-out", owner, p.endSession)
+	on(p, "GET /keys", owner, p.listKeys)
+	on(p, "POST /keys", owner, p.addKey)
+	on(p, "POST /keys/delete", owner, p.removeKey)
 	on(p, "POST /settings/telegram", owner, p.setTelegram)
 	on(p, "POST /settings/webhook", owner, p.setWebhook)
 	on(p, "POST /settings/notices", owner, p.setNotices)

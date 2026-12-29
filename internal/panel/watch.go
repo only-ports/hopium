@@ -24,6 +24,7 @@ func (p *Panel) Watch(ctx context.Context, every time.Duration) {
 	for {
 		p.whole.RLock()
 		p.tend(ctx)
+		p.probeAll(ctx)
 		if today := p.Now().UTC().Format(time.DateOnly); today != day {
 			day = today
 			p.daily(ctx)

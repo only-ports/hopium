@@ -9,6 +9,15 @@ type Config struct {
 	Entries []Entry              `json:"entries"`
 	Ends    map[string]time.Time `json:"ends"`            // when an access ends, by the name of the profile inside Xray
 	Lists   map[string]List      `json:"lists,omitempty"` // by the id of a profile
+	Links   []Link               `json:"links,omitempty"`
+}
+
+// Link leads to another node through Placebo. The local Xray uses it like a proxy.
+type Link struct {
+	Listen   string `json:"listen"`
+	User     string `json:"user"`
+	Password string `json:"password"`
+	Text     string `json:"text"` // what an app would import
 }
 
 // List is everything a profile can connect to. An app asks for it through an entry of the gate, see docs/list.md.
@@ -16,6 +25,8 @@ type List struct {
 	ID      string   `json:"id"` // of the profile, different in every fleet
 	Title   string   `json:"title"`
 	Until   string   `json:"until,omitempty"` // the last day
+	Spent   bool     `json:"spent,omitempty"` // no traffic is left
+	Page    string   `json:"page,omitempty"`  // the secret part of the address that has all this for ordinary apps
 	Servers []Server `json:"servers"`
 }
 

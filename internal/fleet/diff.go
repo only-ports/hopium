@@ -23,6 +23,7 @@ func Diff(was, now *Fleet) []Difference {
 	d := &differ{}
 	pair(d, "server", was.Nodes, now.Nodes, func(n *Node) Object { return n.Object }, func(a, b *Node) {
 		d.when(a.Address != b.Address, "changed-address", "address", b.Address)
+		d.when(!reflect.DeepEqual(a.Fine, b.Fine), "changed-fine")
 		d.when(a.SSH != b.SSH || a.HostKey != b.HostKey, "changed-ssh")
 	})
 	for _, n := range now.Nodes {
@@ -41,8 +42,9 @@ func Diff(was, now *Fleet) []Difference {
 			}
 			return inside(o)
 		}, func(a, b *Entry) {
+			d.when(!reflect.DeepEqual(a.Fine, b.Fine), "changed-fine")
 			d.when(a.Port != b.Port, "changed-port", "port", b.Port)
-			d.when(a.Protocol != b.Protocol || a.Revision != b.Revision || !maps.Equal(texts(a.Fields), texts(b.Fields)), "changed-settings")
+			d.when(a.Protocol != b.Protocol || a.Links != b.Links || a.Revision != b.Revision || !maps.Equal(texts(a.Fields), texts(b.Fields)), "changed-settings")
 		})
 		pair(d, "exit", old.Exits, n.Exits, func(x *Exit) Object { return inside(x.Object) }, func(a, b *Exit) {
 			d.when(a.Type != b.Type || a.Address != b.Address, "changed-address", "address", b.Address)

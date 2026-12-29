@@ -26,8 +26,10 @@ A place has one server or several. The first one that works carries the traffic,
   spare takes over in about 15 seconds. When the first server is back, new connections go to it again.
 - **When nobody at a place works,** connections break. Traffic never leaves earlier by itself.
 
-A server comes in to the next one through its entry of VLESS XHTTP or VLESS, the same that people use, with a key of its own.
-So every server after the first place needs one of these two.
+A server comes in to the next one through an entry that people use too, with a key of its own. VLESS XHTTP is taken first: with
+40 ms between two servers a new site opens in 130 ms, over plain VLESS in 300. Then come VLESS and Placebo. `links: true` at an
+entry makes it the one that is taken, for example Placebo where a network does not let VLESS through. Every server after the
+first place needs one of the three.
 
 ## Rules
 

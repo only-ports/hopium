@@ -36,6 +36,7 @@ type browser struct {
 	secret []byte
 	host   string
 	origin string
+	bearer string
 	world  *demo.World
 }
 
@@ -65,7 +66,7 @@ func (b *browser) at(now time.Time) {
 func (b *browser) start() {
 	b.t.Helper()
 	pages := fstest.MapFS{"index.html": {Data: []byte("<title>Hopium</title>")}, "assets/a.js": {Data: []byte("1")}, "theme.js": {Data: []byte("2")}}
-	p, err := panel.New(panel.Options{Dir: b.dir, Cache: b.t.TempDir(), Pages: pages, Version: "test", Adjust: b.world.Use,
+	p, err := panel.New(panel.Options{Dir: b.dir, Cache: b.t.TempDir(), Pages: pages, Version: "test", Adjust: b.world.Use, Prober: demo.Prober{},
 		Now: func() time.Time { return time.Unix(0, b.clock.Load()) }, Log: log.New(b.t.Output(), "", 0)})
 	if err != nil {
 		b.t.Fatal(err)
@@ -88,6 +89,9 @@ func (b *browser) send(method, path string, in any) *httptest.ResponseRecorder {
 	if b.origin != "" {
 		r.Header.Set("Origin", b.origin)
 	}
+	if b.bearer != "" {
+		r.Header.Set("Authorization", "Bearer "+b.bearer)
+	}
 	if b.cookie != nil {
 		r.AddCookie(b.cookie)
 	}
@@ -108,7 +112,7 @@ func call[Out any](b *browser, path string, in any) Out {
 		b.t.Fatalf("%s: %d %s", path, w.Code, w.Body)
 	}
 	for _, bad := range regexp.MustCompile(`"\w+":null`).FindAllString(w.Body.String(), -1) {
-		if !strings.Contains(`"look":null "job":null "plan":null "qr":null`, bad) {
+		if !strings.Contains(`"look":null "job":null "plan":null "qr":null "check":null`, bad) {
 			b.t.Errorf("%s: %s in %s", path, bad, w.Body)
 		}
 	}
@@ -267,7 +271,7 @@ func TestFirstRun(t *testing.T) {
 
 	// The rest of a life: a port, an ended profile, new keys, the removal.
 	entry := state.Servers[0].Entries[0]
-	call[api.None](b, "PATCH /servers/"+id+"/entries/"+entry.ID, api.NewEntry{Protocol: entry.Protocol, Port: 9443, Fields: entry.Fields})
+	call[api.None](b, "PATCH /servers/"+id+"/entries/"+entry.ID, api.EntryEdit{Port: to(9443), Fields: &entry.Fields})
 	look := call[api.Look](b, "GET /servers/"+id+"/look", nil)
 	if len(look.Plan.Changes) == 0 {
 		t.Fatalf("%+v", look)
@@ -334,14 +338,14 @@ func TestPlanThatIsDoneAlready(t *testing.T) {
 
 	// A failure is shown until it does not matter any more.
 	entry := b.server(first).Entries[0]
-	call[api.None](b, "PATCH /servers/"+first+"/entries/"+entry.ID, api.NewEntry{Protocol: entry.Protocol, Port: 9443, Fields: entry.Fields})
+	call[api.None](b, "PATCH /servers/"+first+"/entries/"+entry.ID, api.EntryEdit{Port: to(9443), Fields: &entry.Fields})
 	call[api.None](b, "POST /servers/"+first+"/apply", api.Apply{Plan: "from before"})
 	b.wait(first)
 	call[api.Look](b, "GET /servers/"+first+"/look", nil)
 	if s := b.server(first); s.Job == nil || s.Job.State != "failed" {
 		t.Fatalf("the change still waits: %+v", s.Job)
 	}
-	call[api.None](b, "PATCH /servers/"+first+"/entries/"+entry.ID, api.NewEntry{Protocol: entry.Protocol, Port: entry.Port, Fields: entry.Fields})
+	call[api.None](b, "PATCH /servers/"+first+"/entries/"+entry.ID, api.EntryEdit{Port: &entry.Port, Fields: &entry.Fields})
 	call[api.Look](b, "GET /servers/"+first+"/look", nil)
 	if s := b.server(first); s.Job != nil {
 		t.Fatalf("nothing waits, but the failure is still there: %+v", s.Job)

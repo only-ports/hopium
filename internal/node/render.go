@@ -141,8 +141,7 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, more
 		return nil, err
 	}
 	c.Data = t.data()
-	linking := mods.Linking(n)
-	gate := gateconfig.Config{Xray: xraySocket, Entries: []gateconfig.Entry{}, Ends: map[string]time.Time{}}
+	gate := gateconfig.Config{Xray: xraySocket, Entries: []gateconfig.Entry{}, Ends: map[string]time.Time{}, Links: t.links}
 	var inbounds []obj
 	for _, plain := range n.Active() {
 		e, err := mods.Bind(seed, n, plain)
@@ -173,11 +172,25 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, more
 				clients = append(clients, user)
 			}
 		}
-		if plain == linking {
+		check, err := e.CheckUser()
+		if err != nil {
+			return nil, err
+		}
+		if e.Module.Runs == module.Gate {
+			users = append(users, gateconfig.User{Name: checkName, Account: checkAccount(seed, n), Settings: check})
+		} else {
+			check["email"] = checkName
+			clients = append(clients, check)
+		}
+		if e.Module.Links > 0 { // at all of them, so that nothing breaks while another one becomes the usual
 			for _, from := range t.arrivals {
-				account, _, err := e.Between(from.From.ID, from.Way.Key())
+				account, _, _, err := e.Between(from.From.ID, from.Way.Key())
 				if err != nil {
 					return nil, err
+				}
+				if e.Module.Runs == module.Gate {
+					users = append(users, gateconfig.User{Name: linkName(from.From.ID, from.Way), Account: linkAccount(seed, n, from), Settings: account})
+					continue
 				}
 				account["email"] = linkName(from.From.ID, from.Way)
 				clients = append(clients, account)
@@ -193,6 +206,7 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, more
 			settings["settings"] = inside
 		}
 		inside["clients"] = clients
+		plain.Fine.Over(settings)
 		settings["tag"], settings["port"] = tagEntry+e.ID, e.Port
 		inbounds = append(inbounds, settings)
 	}
@@ -204,7 +218,12 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, more
 		if gate.Lists = more.Lists; len(more.Lists) > 0 {
 			c.List.Lists = hash(render(more.Lists))
 		}
-		clients := []obj{}
+		clients := []obj{{"id": checkAccount(seed, n), "email": checkName}}
+		if slices.ContainsFunc(n.Active(), func(e *fleet.Entry) bool { return mods[e.Protocol].Runs == module.Gate && mods[e.Protocol].Links > 0 }) {
+			for _, from := range t.arrivals {
+				clients = append(clients, obj{"id": linkAccount(seed, n, from), "email": linkName(from.From.ID, from.Way)})
+			}
+		}
 		for _, u := range people {
 			clients = append(clients, obj{"id": seed.Account(n.ID, u.Profile.ID, u.Route.ID, u.Profile.Revision), "email": u.Name()})
 		}
@@ -231,6 +250,14 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, more
 	gate.Ends, gate.Lists = nil, nil
 	c.List.GateShape = hash(render(gate))
 	return c, nil
+}
+
+// checkAccount is how the gate presents the panel to Xray.
+func checkAccount(seed keys.Seed, n *fleet.Node) string { return seed.Account(n.ID, "check.", "", 1) }
+
+// linkAccount is how the gate presents another node to Xray.
+func linkAccount(seed keys.Seed, n *fleet.Node, from fleet.Arrival) string {
+	return seed.Account(n.ID, linkName(from.From.ID, from.Way), "", 1)
 }
 
 func (c *Config) fillList(f *fleet.Fleet, uses []fleet.Use, spent map[string]bool) {
@@ -285,6 +312,7 @@ func xray(t *traffic, inbounds []obj) obj {
 	if len(t.watched) > 0 {
 		out["observatory"] = obj{"subjectSelector": t.watched, "probeUrl": probe, "probeInterval": "20s", "enableConcurrency": true}
 	}
+	t.node.Fine.Over(out)
 	return out
 }
 

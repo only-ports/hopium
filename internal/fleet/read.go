@@ -161,14 +161,6 @@ func (r *reader) each(read func(id string, line int, value *yaml.Node)) func(*ya
 	}
 }
 
-func (r *reader) later(what string) func(*yaml.Node) {
-	return func(n *yaml.Node) {
-		if !empty(n) {
-			r.bad(n, "not-built-yet", "what", what)
-		}
-	}
-}
-
 func empty(n *yaml.Node) bool {
 	return n.Kind == yaml.ScalarNode && n.Tag == "!!null" || n.Kind != yaml.ScalarNode && len(n.Content) == 0
 }
@@ -331,7 +323,7 @@ func (r *reader) fleet(root *yaml.Node, f *Fleet) {
 					n.Exits = append(n.Exits, x)
 					r.object(v, r.common(&x.Object, fields{"type": r.text(&x.Type), "address": r.text(&x.Address)}), nil)
 				}),
-				"xray": r.later("xray settings"),
+				"xray": r.fine(&n.Fine, fineNode),
 				"entries": r.each(func(id string, line int, v *yaml.Node) {
 					e := &Entry{Object: Object{ID: id, Line: line}, Revision: 1, Fields: map[string]Field{}}
 					n.Entries = append(n.Entries, e)
@@ -339,8 +331,8 @@ func (r *reader) fleet(root *yaml.Node, f *Fleet) {
 						"protocol": r.text(&e.Protocol),
 						"port":     r.number(&e.Port, 1, 65535),
 						"revision": r.number(&e.Revision, 1, 1<<30),
-						"xray":     r.later("xray settings"),
-						"profile":  r.later("settings of profiles"),
+						"links":    r.flag(&e.Links),
+						"xray":     r.fine(&e.Fine, fineEntry),
 					}), func(name string, v *yaml.Node) {
 						var s string
 						r.text(&s)(v)

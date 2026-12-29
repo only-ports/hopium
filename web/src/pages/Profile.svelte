@@ -21,6 +21,7 @@
   import { limitNote, parseLimit, writeLimit } from "../units.ts";
   import { t, words } from "../words.svelte.ts";
   import NoServers from "./NoServers.svelte";
+  import PageLink from "./PageLink.svelte";
   import PhoneFile from "./PhoneFile.svelte";
 
   let { id }: { id: string } = $props();
@@ -94,6 +95,24 @@
   }
 </script>
 
+{#snippet separate()}
+  {#each links as link (link.title)}
+    <Section title={link.title}>
+      {#if link.qr}
+        <div class="link-block">
+          <Qr code={link.qr} label={t("access.qr")} />
+          <div class="stack">
+            <p>{t("access.scan", { apps: (fleet.protocol(link.protocol)?.apps ?? []).join(", ") })}</p>
+            <CopyLine value={link.text} label={link.title} />
+            <p class="muted small">{t("access.anybody")}</p>
+          </div>
+        </div>
+      {:else}
+        <PhoneFile {profile} {link} />
+      {/if}
+    </Section>
+  {/each}
+{/snippet}
 {#snippet status()}<Status health={accessOf(profile)} />{/snippet}
 {#snippet actions()}
   <button class="button secondary" type="button" disabled={task.busy} aria-busy={task.busy && !dialog} onclick={() => edit({ off: !profile.off })}>{#if task.busy && !dialog}<Icon name="loader" />{/if}{t(profile.off ? "access.turnOn" : "access.turnOff")}</button>
@@ -115,22 +134,8 @@
   {#if profile.off || profile.ended}<p class="muted">{t("access.notNow")}</p>{/if}
   <Problems list={loading.problems} />
   {#if !fleet.servers.length}<NoServers />{/if}
-  {#each links as link (link.title)}
-    <Section title={link.title}>
-      {#if link.qr}
-        <div class="link-block">
-          <Qr code={link.qr} label={t("access.qr")} />
-          <div class="stack">
-            <p>{t("access.scan", { apps: (fleet.protocol(link.protocol)?.apps ?? []).join(", ") })}</p>
-            <CopyLine value={link.text} label={link.title} />
-            <p class="muted small">{t("access.anybody")}</p>
-          </div>
-        </div>
-      {:else}
-        <PhoneFile {profile} {link} />
-      {/if}
-    </Section>
-  {/each}
+  {#if profile.page}<PageLink {profile} />{/if}
+  {#if profile.page && links.length}<details><summary class="link">{t("page.others")}</summary><div class="stack wide-gap">{@render separate()}</div></details>{:else}{@render separate()}{/if}
   <div class="actions">
     <button class="button danger" type="button" onclick={() => open("replace")}>{t("access.replace")}</button>
     <button class="button danger" type="button" onclick={() => open("delete")}>{t("delete")}</button>

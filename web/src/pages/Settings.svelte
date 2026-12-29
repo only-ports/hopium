@@ -14,6 +14,7 @@
   import { router } from "../router.svelte.ts";
   import { session } from "../session.svelte.ts";
   import Backups from "../settings/Backups.svelte";
+  import Keys from "../settings/Keys.svelte";
   import Notices from "../settings/Notices.svelte";
   import { Task } from "../task.svelte.ts";
   import { theme, type Choice } from "../theme.svelte.ts";
@@ -119,6 +120,7 @@
   {#if settings}
     <Notices {settings} onchange={load} />
     <Backups {settings} onchange={load} />
+    <Keys />
   {/if}
 
   <div class="block flush">

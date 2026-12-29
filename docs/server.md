@@ -11,6 +11,7 @@ the server. If the server shows another key later, Hopium stops.
 | `hopium-node` | the user they run as, without rights and without a shell |
 | `/etc/hopium-node` | their settings, the applied description and a list of who has access |
 | `/usr/local/lib/hopium-node` | the programs |
+| `/var/lib/hopium-node` | the certificate, when an entry has a domain |
 
 Nothing else is changed: no firewall, no system settings, no other programs. When a port is taken, Hopium names the program
 and stops. When a port does not answer from outside or BBR is off, it says what to do.

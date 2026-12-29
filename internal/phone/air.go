@@ -1,4 +1,4 @@
-package phonetest
+package phone
 
 import (
 	"math/rand/v2"

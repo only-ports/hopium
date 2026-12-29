@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import type { Problem } from "./api.ts";
 import { Refusal } from "./call.ts";
 import { session } from "./session.svelte.ts";
@@ -11,7 +12,8 @@ export class Task {
 
   /** Returns undefined when it did not work. */
   async run<T>(work: () => Promise<T>): Promise<{ value: T } | undefined> {
-    if (this.busy) return;
+    // Started by an effect, it must not start that effect again when it ends.
+    if (untrack(() => this.busy)) return;
     this.busy = true;
     this.problems = [];
     try {

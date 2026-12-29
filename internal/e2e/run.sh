@@ -16,6 +16,7 @@ VERSION="test" ./build.sh > /dev/null
 name=hopium-e2e-$(echo "$image-$test" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-')
 all="$name-owner"
 for n in $nodes; do all="$all $name-$n"; done
+[ "$test" != TestPages ] || all="$all $name-authority"
 work=$(pwd)/build/$name
 docker rm -f $all > /dev/null 2>&1 || true
 rm -rf "$work"
@@ -51,6 +52,17 @@ for n in $nodes; do
     docker exec "$name-$n" sh -c "echo $owner site.example.com >> /etc/hosts"
     docker exec "$name-$n" sh -c 'for i in $(seq 50); do ss -Hltn "sport = :22" | grep -q . && exit; sleep 0.2; done; systemctl status ssh; exit 1'
 done
+if [ "$test" = TestPages ]; then
+    # An authority that gives out certificates like the real one.
+    printf '{"pebble": {"listenAddress": "0.0.0.0:14000", "managementListenAddress": "0.0.0.0:15000", "certificate": "/test/certs/localhost/cert.pem", "privateKey": "/test/certs/localhost/key.pem", "httpPort": 80, "tlsPort": 443, "profiles": {"default": {"description": "usual", "validityPeriod": 7776000}}}}' > "$work/pebble.json"
+    docker run -d --name "$name-authority" --network hopium-e2e --add-host "one.example.com:${addresses# }" -v "$work:/work:ro" -e PEBBLE_VA_NOSLEEP=1 \
+        ghcr.io/letsencrypt/pebble:latest -config /work/pebble.json > /dev/null
+    docker cp "$name-authority:/test/certs/pebble.minica.pem" "$work/authority.pem" > /dev/null
+    docker cp "$work/authority.pem" "$name-node:/etc/authority.pem" > /dev/null
+    authority=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name-authority")
+    docker exec "$name-node" sh -c "echo $authority pebble >> /etc/hosts; chmod 644 /etc/authority.pem; mkdir -p /etc/systemd/system/hopium-node-gate.service.d
+        printf '[Service]\nEnvironment=HOPIUM_ACME=https://pebble:14000/dir SSL_CERT_FILE=/etc/authority.pem\n' > /etc/systemd/system/hopium-node-gate.service.d/test.conf"
+fi
 docker exec "$name-owner" ./e2e.test -test.v -test.run "^$test\$" -test.timeout 5m || {
     for n in $nodes; do
         echo "--- $n"

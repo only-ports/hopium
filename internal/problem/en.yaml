@@ -11,7 +11,6 @@ field-not-number: A number from {low} to {high} is expected here.
 field-not-flag: Write true or false here.
 field-not-date: A date like 2027-03-01 is expected here.
 field-not-list: 'A list is expected here, for example [first, second].'
-not-built-yet: 'This version has no {what} yet. Remove it for now, nothing was applied.'
 version-unknown: The format has version {version}, this program knows {known}.
 id-wrong: '"{id}" can not be an id. Use small Latin letters, digits and hyphens, at most 40.'
 id-used-before: 'The id "{id}" belonged to a removed profile. Take another one, or its old keys would work again.'
@@ -179,3 +178,11 @@ telegram-no-chat: Nobody has written to the bot yet. Open it in Telegram, press 
 webhook-address: The address has to start with https://.
 webhook-silent: 'The webhook did not take the message, {detail}.'
 backup-no-password: Set a password for backups first.
+entry-domain-port: '{entry}: an entry with a domain has to stand on port 443, the certificate is given out only there.'
+domain-unknown: 'Nobody knows the name {domain} yet. Make an A record for it that leads to {address}, and try again in a few minutes.'
+domain-elsewhere: '{domain} leads to {found} and not to {address}. Change its record and try again in a few minutes.'
+panel-offline: 'The panel itself does not reach the internet now, so a check would say nothing.'
+fine-unknown: 'The field "{field}" can not be set here. These can: {near}.'
+fine-not-xray: '{entry}: {protocol} does not go through Xray, so it has no settings of Xray.'
+changed-fine: other settings of Xray
+key-weak: This key is not allowed to do that.

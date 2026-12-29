@@ -8,7 +8,7 @@ A protocol is a folder with a few files and no code. [modules/vless](../modules/
 | `entry.json` | the entry on the server |
 | `profile.json` | one profile at this entry |
 | `link.txt` | what an app imports |
-| `outbound.json` | how another server comes in here, only with `links` |
+| `outbound.json` | how another server comes in here, only with `links` and `runs: xray` |
 
 All but the first are templates of [Go](https://pkg.go.dev/text/template).
 
@@ -31,7 +31,7 @@ fields:             # what the owner can set in hopium.yaml
   fingerprint:
     type: choice
     options: [chrome, firefox]
-    default: chrome # a field without a default is required
+    default: chrome # a field without a default is required, unless it says optional: true
 keys:
   entry: {reality: x25519, short_id: hex}
   profile: {id: uuid}

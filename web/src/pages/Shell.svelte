@@ -7,6 +7,7 @@
   import Brand from "../parts/Brand.svelte";
   import Icon from "../parts/Icon.svelte";
   import Problems from "../parts/Problems.svelte";
+  import Search from "../parts/Search.svelte";
   import ThemeButton from "../parts/ThemeButton.svelte";
   import Toast from "../parts/Toast.svelte";
   import type { IconName } from "../parts/icons.ts";
@@ -36,6 +37,7 @@
     { path: "settings", icon: "settings", label: "settings.title" },
   ];
 
+  let search = $state<Search>();
   const place = $derived(router.parts.join("/"));
   const [section, id, third] = $derived([router.parts[0] ?? "", router.parts[1], router.parts[2]]);
   const has = (list: { id: string }[], one: string) => list.some((x) => x.id === one);
@@ -61,7 +63,7 @@
 {/snippet}
 
 <div class="shell">
-  <div class="topbar"><Brand /><ThemeButton /></div>
+  <div class="topbar"><Brand /><span class="topbar-buttons"><button class="button quiet icon-only" type="button" aria-label={t("search.title")} title="{t('search.title')} (Ctrl+K)" onclick={() => search?.open()}><Icon name="search" /></button><ThemeButton /></span></div>
   <nav class="nav" aria-label={t("sections")}>{@render links()}</nav>
   <main class="main">
     {#if session.now?.demo}<p class="strip">{t("demo.inside")}</p>{/if}
@@ -96,3 +98,4 @@
   </main>
 </div>
 <Toast />
+<Search bind:this={search} />

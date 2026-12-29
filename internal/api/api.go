@@ -230,6 +230,7 @@ type Server struct {
 	SSH     string  `json:"ssh"`
 	Entries []Entry `json:"entries"`
 	Exits   []Exit  `json:"exits"`
+	Fine    string  `json:"fine"` // YAML with settings of Xray
 	Look    *Look   `json:"look"`
 	Job     *Job    `json:"job"`
 }
@@ -240,6 +241,16 @@ type Entry struct {
 	Protocol string            `json:"protocol"`
 	Port     int               `json:"port"`
 	Fields   map[string]string `json:"fields"`
+	Links    bool              `json:"links"` // other servers come in here
+	Fine     string            `json:"fine"`  // YAML with settings of Xray
+	Check    *Check            `json:"check"` // nil until the panel has tried it
+}
+
+// Check is what the entry is like when the panel comes in like a phone.
+type Check struct {
+	At           int64  `json:"at"`
+	State        string `json:"state" ts:"\"works\" | \"silent\" | \"freezes\" | \"unknown\""`
+	Milliseconds int64  `json:"milliseconds"`
 }
 
 // Protocol is what an entry can be.
@@ -252,12 +263,13 @@ type Protocol struct {
 	Apps    []string         `json:"apps"`
 	Fields  map[string]Field `json:"fields"`
 
+	Links     bool `json:"links"`     // other servers can come in through it
 	TellsList bool `json:"tellsList"` // the Placebo app gets all other entries through it
 }
 
 // Field is a setting of an entry.
 type Field struct {
-	Type     string   `json:"type" ts:"\"text\" | \"site\" | \"number\" | \"flag\" | \"choice\""`
+	Type     string   `json:"type" ts:"\"text\" | \"site\" | \"domain\" | \"number\" | \"flag\" | \"choice\""`
 	Options  []string `json:"options"`
 	Default  string   `json:"default"`
 	Advanced bool     `json:"advanced"`
@@ -349,6 +361,7 @@ type Profile struct {
 	Servers     []string `json:"servers"`
 	Connected   bool     `json:"connected"` // somebody has come with it once
 	PhonesGiven []int    `json:"phonesGiven"`
+	Page        string   `json:"page"` // one address for ordinary apps that renews itself, or empty
 }
 
 // NewServer is a machine to add.
@@ -387,6 +400,7 @@ type ServerEdit struct {
 	Address *string `json:"address"`
 	SSH     *string `json:"ssh"`
 	Key     *string `json:"key"`
+	Fine    *string `json:"fine"`
 }
 
 // Apply names the plan that was looked at. It may be empty only for a server without Hopium.
@@ -404,6 +418,20 @@ type NewEntry struct {
 	Protocol string            `json:"protocol"`
 	Port     int               `json:"port"`
 	Fields   map[string]string `json:"fields"`
+}
+
+// EntryEdit changes an entry. The settings of its protocol are all there, the fine ones may be left out.
+type EntryEdit struct {
+	Port   *int               `json:"port"`
+	Fields *map[string]string `json:"fields"`
+	Fine   *string            `json:"fine"`
+	Links  *bool              `json:"links"`
+}
+
+// FineFields are the names that fine settings can have.
+type FineFields struct {
+	Server []string `json:"server"`
+	Entry  []string `json:"entry"`
 }
 
 // RemoveServer takes a server away.
@@ -539,6 +567,26 @@ type Secret struct {
 	Secret string `json:"secret"`
 }
 
+// ProgramKey lets a program use this API with the header "Authorization: Bearer ...".
+type ProgramKey struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Level   string `json:"level" ts:"\"look\" | \"access\" | \"all\""`
+	Group   string `json:"group"` // the only one it is for
+	Until   string `json:"until"`
+	Created int64  `json:"created"`
+	Seen    int64  `json:"seen"`
+}
+
+// NewKey is a key to make.
+type NewKey struct {
+	Name  string `json:"name"`
+	Level string `json:"level" ts:"\"look\" | \"access\" | \"all\""`
+	Group string `json:"group"`
+	Until string `json:"until"`
+	Code  string `json:"code"`
+}
+
 // Notices are kinds of events that are worth a message.
 type Notices struct {
 	Notices []string `json:"notices"`
@@ -607,10 +655,11 @@ var Calls = []Call{
 	{"GET /servers/{id}/look", None{}, Look{}},
 	{"GET /servers/{id}/offer", None{}, Offer{}},
 	{"POST /servers/{id}/apply", Apply{}, None{}},
+	{"POST /servers/{id}/check", None{}, None{}}, // comes in through every entry
 	{"POST /servers/{id}/improve", Improve{}, None{}},
 	{"POST /servers/{id}/remove", RemoveServer{}, None{}},
 	{"POST /servers/{id}/entries", NewEntry{}, None{}},
-	{"PATCH /servers/{id}/entries/{entry}", NewEntry{}, None{}},
+	{"PATCH /servers/{id}/entries/{entry}", EntryEdit{}, None{}},
 	{"DELETE /servers/{id}/entries/{entry}", None{}, None{}},
 
 	{"POST /servers/{id}/exits", ExitEdit{}, ID{}},
@@ -627,6 +676,7 @@ var Calls = []Call{
 	{"POST /filters", FilterEdit{}, ID{}},
 	{"PATCH /filters/{id}", FilterEdit{}, None{}},
 	{"DELETE /filters/{id}", None{}, None{}},
+	{"GET /fine-fields", None{}, FineFields{}},
 	{"GET /ready-lists", None{}, []string{}},
 	{"POST /rule-sets", RuleSetEdit{}, ID{}},
 	{"PATCH /rule-sets/{id}", RuleSetEdit{}, None{}},
@@ -641,6 +691,7 @@ var Calls = []Call{
 	{"DELETE /profiles/{id}", None{}, Access{}},
 	{"POST /profiles/{id}/replace", None{}, Access{}},
 	{"GET /profiles/{id}/links", None{}, []Link{}},
+	{"GET /profiles/{id}/page", None{}, QR{}},
 	{"POST /profiles/{id}/phones", Phone{}, PhoneFile{}},
 	{"GET /profiles/{id}/arrived", None{}, Arrived{}}, // answers when somebody has connected, or after a while
 
@@ -649,6 +700,9 @@ var Calls = []Call{
 	{"POST /settings/spare-codes", Code{}, SpareCodes{}},
 	{"POST /settings/language", Language{}, None{}},
 	{"POST /settings/log-out", SessionID{}, None{}},
+	{"GET /keys", None{}, []ProgramKey{}},
+	{"POST /keys", NewKey{}, Secret{}},
+	{"POST /keys/delete", SessionID{}, None{}},
 	{"POST /settings/telegram", Token{}, None{}},
 	{"POST /settings/webhook", Webhook{}, Secret{}},
 	{"POST /settings/notices", Notices{}, None{}},

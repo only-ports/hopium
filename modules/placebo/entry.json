@@ -1,5 +1,6 @@
 {
   "protocol": "placebo",
-  "name": {{json .Fields.server_name}},
+{{if .Fields.domain}}  "domain": {{json .Fields.domain}},
+{{end}}  "name": {{json .Fields.server_name}},
   "certificate_key": {{json .Entry.certificate.private}}
 }

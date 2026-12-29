@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +33,8 @@ import (
 	"github.com/only-ports/hopium/internal/app"
 	"github.com/only-ports/hopium/internal/fleet"
 	"github.com/only-ports/hopium/internal/gate"
-	"github.com/only-ports/hopium/internal/phonetest"
+	"github.com/only-ports/hopium/internal/phone"
+	"github.com/only-ports/hopium/internal/probe"
 	"github.com/only-ports/hopium/internal/problem"
 	"github.com/only-ports/hopium/internal/remote"
 )
@@ -145,6 +147,10 @@ func (w *world) links(name string) map[string]string {
 func (w *world) serve() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ip", func(rw http.ResponseWriter, r *http.Request) { fmt.Fprint(rw, r.RemoteAddr) })
+	mux.HandleFunc("/down", func(rw http.ResponseWriter, r *http.Request) {
+		n, _ := strconv.Atoi(r.URL.Query().Get("bytes"))
+		_, _ = rw.Write(make([]byte, n))
+	})
 	mux.HandleFunc("/slow", func(rw http.ResponseWriter, r *http.Request) {
 		for r.Context().Err() == nil {
 			fmt.Fprintln(rw, "tick")
@@ -191,7 +197,7 @@ func (w *world) file(name string, number int) string {
 // phone turns a tunnel on with the file somebody gets.
 func (w *world) phone(name string, number int) dialer {
 	w.Helper()
-	p, err := phonetest.Connect(w.file(name, number))
+	p, err := phone.Connect(w.file(name, number))
 	w.ok(err)
 	w.Cleanup(p.Close)
 	return p.DialContext
@@ -375,6 +381,19 @@ func TestHopium(t *testing.T) {
 		w.ok(err)
 		w.ok(a.ApplyPlan(ctx, id, next.Plan.ID))
 		w.said()
+	})
+	t.Run("the panel comes in like a phone", func(t *testing.T) {
+		checks, err := a.CheckLinks(id)
+		w.ok(err)
+		eye := probe.Prober{Cache: a.Cache, Page: "http://" + w.here + "/down"}
+		for _, c := range checks {
+			if got := eye.Look(ctx, c.Text); got.State != probe.Works {
+				t.Errorf("%s: %+v", c.Protocol, got)
+			}
+		}
+		if len(checks) != 4 {
+			t.Error(checks)
+		}
 	})
 	links := w.links("Anna")
 	if links["xhttp"] != first["xhttp"] || links["placebo"] == "" || links["vless"] == "" {
@@ -677,7 +696,7 @@ func TestRemoval(t *testing.T) {
 	w := setup(t)
 	w.ok(w.app.RemoveServer(t.Context(), "Warsaw", false))
 	w.said()
-	left := w.run("ls -d /etc/hopium-node /usr/local/lib/hopium* /run/hopium-node /etc/systemd/system/*hopium* /etc/systemd/system/*/*hopium* /var/tmp/hopium* 2> /dev/null; id hopium-node 2> /dev/null; systemctl list-units --all --no-legend 'hopium*'; true")
+	left := w.run("ls -d /etc/hopium-node /usr/local/lib/hopium* /run/hopium-node /var/lib/hopium-node /etc/systemd/system/*hopium* /etc/systemd/system/*/*hopium* /var/tmp/hopium* 2> /dev/null; id hopium-node 2> /dev/null; systemctl list-units --all --no-legend 'hopium*'; true")
 	if left != "" {
 		t.Errorf("something is left:\n%s", left)
 	}

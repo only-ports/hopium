@@ -443,7 +443,12 @@ func (a *App) writeEntry(ctx context.Context, e *fleet.Editor, m remote.Machine,
 			}
 			site = value
 		}
-		if given {
+		if field.Type == "domain" && value != "" {
+			if err := a.checkDomain(ctx, value, n.Address); err != nil {
+				return 0, "", err
+			}
+		}
+		if given && (value != "" || !field.Optional) {
 			e.Set(value, "nodes", n.ID, "entries", id, name)
 		}
 	}

@@ -1,6 +1,7 @@
 package node
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"net"
 	"net/netip"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/only-ports/hopium/internal/fleet"
+	"github.com/only-ports/hopium/internal/gateconfig"
 	"github.com/only-ports/hopium/internal/keys"
 	"github.com/only-ports/hopium/internal/module"
 )
@@ -21,6 +23,9 @@ const probe = "http://www.gstatic.com/generate_204"
 const linkPrefix = "link:"
 
 func linkName(from string, w fleet.Way) string { return linkPrefix + from + ">" + short(w) }
+
+// checkName is the panel among the clients of an entry. It leaves right here.
+var checkName = linkPrefix + "check.>" + short(fleet.Way{})
 
 func short(w fleet.Way) string { return hash([]byte(w.Key()))[:12] }
 
@@ -35,10 +40,11 @@ type traffic struct {
 	arrivals []fleet.Arrival
 
 	rules, balancers, more []obj
-	watched                []string        // outbounds that are asked again and again whether they work
-	outbounds              map[string]bool // tags of more
-	names                  bool            // some rule looks at the names of sites
-	lists                  []string        // geosite.dat, geoip.dat
+	links                  []gateconfig.Link // that the gate carries
+	watched                []string          // outbounds that are asked again and again whether they work
+	outbounds              map[string]bool   // tags of more
+	names                  bool              // some rule looks at the names of sites
+	lists                  []string          // geosite.dat, geoip.dat
 }
 
 // step is one thing to look at and the way for what fits.
@@ -68,7 +74,10 @@ func steps(f *fleet.Fleet, r *fleet.Route, n *fleet.Node) []step {
 
 func (t *traffic) plan() error {
 	t.arrivals = t.fleet.Arrivals(t.node)
-	done := map[string]bool{}
+	done := map[string]bool{fleet.Way{}.Key(): true}
+	if err := t.route("regexp:^"+linkPrefix+"[^>]*>"+short(fleet.Way{})+"$", []step{{}}); err != nil {
+		return err
+	}
 	for _, a := range t.arrivals {
 		if done[a.Way.Key()] {
 			continue
@@ -198,9 +207,17 @@ func (t *traffic) link(to *fleet.Node, rest fleet.Way) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, out, err := e.Between(t.node.ID, rest.Key())
+	_, out, text, err := e.Between(t.node.ID, rest.Key())
 	if err != nil {
 		return "", err
+	}
+	if text != "" {
+		// Every link has an address of its own inside of the machine, so no port is in the way of anybody.
+		h := sha256.Sum256([]byte(tag))
+		l := gateconfig.Link{Listen: fmt.Sprintf("127.%d.%d.%d:1080", 64+h[0]%64, h[1], 1+h[2]%250), User: "xray", Password: t.seed.Inside(t.node.ID, to.ID, rest.Key()), Text: text}
+		t.links = append(t.links, l)
+		host, _, _ := net.SplitHostPort(l.Listen)
+		out = obj{"protocol": "socks", "settings": obj{"servers": []obj{{"address": host, "port": 1080, "users": []obj{{"user": l.User, "pass": l.Password}}}}}}
 	}
 	out["tag"] = tag
 	t.outbounds[tag], t.more = true, append(t.more, out)

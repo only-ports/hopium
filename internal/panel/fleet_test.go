@@ -325,3 +325,82 @@ func TestNotices(t *testing.T) {
 		t.Error("more messages than events:", <-got)
 	}
 }
+
+func TestKeys(t *testing.T) {
+	b, _, _ := two(t, time.Now())
+	group := b.state().Groups[0]
+	other := call[api.ID](b, "POST /groups", api.GroupEdit{Name: to("Friends"), Routes: &group.Routes}).ID
+	anna := call[api.Access](b, "POST /profiles", api.NewProfile{Name: "Anna", Group: group.ID}).ID
+	b.refused(http.StatusUnprocessableEntity, "code-wrong", "POST /keys", api.NewKey{Name: "Bot", Level: "all", Code: "000000"})
+	make := func(level, group, until string) *browser {
+		key := call[api.Secret](b, "POST /keys", api.NewKey{Name: level, Level: level, Group: group, Until: until, Code: b.code()}).Secret
+		program := &browser{t: t, dir: b.dir, p: b.p, now: b.now, host: b.host, bearer: key}
+		return program
+	}
+	look, access, all, friends := make("look", "", ""), make("access", "", ""), make("all", "", b.now.Format(time.DateOnly)), make("access", other, "")
+
+	call[api.State](look, "GET /state", nil)
+	look.refused(http.StatusForbidden, "key-weak", "GET /profiles/"+anna+"/links", nil)
+	look.refused(http.StatusForbidden, "key-weak", "POST /profiles", api.NewProfile{Name: "X", Group: group.ID})
+	call[[]api.Link](access, "GET /profiles/"+anna+"/links", nil)
+	access.refused(http.StatusForbidden, "key-weak", "POST /routes", api.RouteEdit{})
+	call[api.ID](all, "POST /filters", api.FilterEdit{Name: to("Video"), Lines: &[]string{"example.org"}})
+	for _, path := range []string{"GET /settings", "GET /keys", "GET /journal", "POST /settings/take-backup"} {
+		all.refused(http.StatusForbidden, "key-weak", path, nil)
+	}
+	mine := call[api.Access](friends, "POST /profiles", api.NewProfile{Name: "Carl", Group: group.ID}).ID
+	s := call[api.State](friends, "GET /state", nil)
+	if len(s.Servers) != 0 || len(s.Profiles) != 1 || s.Profiles[0].ID != mine || len(s.Groups) != 1 || s.Allow != "" {
+		t.Errorf("a key of one group sees %+v", s)
+	}
+	friends.refused(http.StatusNotFound, "not-found", "GET /profiles/"+anna+"/links", nil)
+	friends.refused(http.StatusForbidden, "key-weak", "PATCH /profiles/"+mine, api.ProfileEdit{Group: &group.ID})
+	call[api.Access](friends, "DELETE /profiles/"+mine, nil)
+
+	b.at(b.now.Add(25 * time.Hour))
+	all.refused(http.StatusUnauthorized, "login-needed", "GET /state", nil)
+	for _, k := range call[[]api.ProgramKey](b, "GET /keys", nil) {
+		call[api.None](b, "POST /keys/delete", api.SessionID{ID: k.ID})
+	}
+	look.refused(http.StatusUnauthorized, "login-needed", "GET /state", nil)
+}
+
+func TestFine(t *testing.T) {
+	b, first, _ := two(t, time.Now())
+	call[api.None](b, "PATCH /servers/"+first, api.ServerEdit{Fine: to("# tried on a slow line\npolicy:\n  levels:\n    0: {connIdle: 600}\n")})
+	entry := b.server(first).Entries[0]
+	call[api.None](b, "PATCH /servers/"+first+"/entries/"+entry.ID, api.EntryEdit{Fine: to("streamSettings: {sockopt: {tcpKeepAliveIdle: 60}}")})
+	s := b.state()
+	if len(s.Waiting) != 1 || !strings.Contains(s.Servers[0].Fine, "connIdle: 600") || !strings.Contains(s.Servers[0].Entries[0].Fine, "tcpKeepAliveIdle") {
+		t.Errorf("%+v %q", s.Waiting, s.Servers[0].Fine)
+	}
+	for _, bad := range []string{"api: {tag: x}", "policy: {levels: {0: {statsUserUplink: false}}}", "log: {loglevle: debug}", "routing: {rules: []}", "just words"} {
+		if w := b.send("PATCH", api.Prefix+"/servers/"+first, api.ServerEdit{Fine: &bad}); w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d %s", bad, w.Code, w.Body)
+		}
+	}
+	call[api.None](b, "PATCH /servers/"+first, api.ServerEdit{Fine: to("")})
+	if got := b.server(first).Fine; got != "" {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestCheck(t *testing.T) {
+	b, first, _ := two(t, time.Now())
+	call[api.None](b, "POST /servers/"+first+"/check", nil)
+	for _, e := range b.server(first).Entries {
+		if e.Check == nil || e.Check.State != "works" {
+			t.Errorf("%+v", e.Check)
+		}
+	}
+	entry := b.server(first).Entries[0]
+	call[api.None](b, "PATCH /servers/"+first+"/entries/"+entry.ID, api.EntryEdit{Port: to(2053)})
+	b.settle()
+	call[api.None](b, "POST /servers/"+first+"/check", nil)
+	if e := b.server(first).Entries[0]; e.Check.State != "freezes" {
+		t.Errorf("%+v", e.Check)
+	}
+	if last := call[[]api.Event](b, "GET /journal", nil)[0]; last.Code != "entry-blocked" {
+		t.Errorf("%+v", last)
+	}
+}

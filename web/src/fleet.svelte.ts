@@ -58,8 +58,11 @@ export const fleet = new Fleet();
 
 export type Health = { level: "good" | "warning" | "danger" | "off"; text: Key };
 
+/** Phones of the network where the panel stands do not get through. */
+export const isBad = (e: Entry) => e.check?.state === "silent" || e.check?.state === "freezes";
+
 /** What a server is like, in one word. */
-export function healthOf({ job, look }: Server, isLooking = false): Health {
+export function healthOf({ job, look, entries }: Server, isLooking = false): Health {
   if (job?.state === "running") return { level: "off", text: job.kind === "remove" ? "health.removing" : "health.installing" };
   if (!look) return { level: "off", text: isLooking ? "health.looking" : "health.unknown" };
   if (look.state === "unreachable") return { level: "danger", text: "health.unreachable" };
@@ -67,6 +70,7 @@ export function healthOf({ job, look }: Server, isLooking = false): Health {
   if (look.state === "stopped") return { level: "danger", text: "health.stopped" };
   if (look.problems.length) return { level: "warning", text: "health.trouble" };
   if (isWaiting(look)) return { level: "warning", text: "health.waiting" };
+  if (look.state === "works" && entries.some(isBad)) return { level: "warning", text: "health.blocked" };
   if (look.advice.some((a) => a.code === "advice-firewall")) return { level: "warning", text: "health.closed" };
   if (look.advice.some(isBlocking)) return { level: "warning", text: "health.trouble" };
   return { level: "good", text: "health.works" };
@@ -78,7 +82,7 @@ export const isBlocking = (p: Problem) => p.code === "advice-port" || p.code ===
 /** Something in the settings has not come to the server yet. */
 export const isWaiting = (look: Look | null) => !!look?.plan?.changes.length;
 
-export const siteOf = (entry: Entry) => entry.fields.site ?? entry.fields.server_name ?? "";
+export const siteOf = (entry: Entry) => entry.fields.domain || entry.fields.site || entry.fields.server_name || "";
 
 /** Why a profile can not connect, or that it can. */
 export function accessOf(p: Profile): Health {

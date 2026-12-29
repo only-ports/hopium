@@ -59,6 +59,7 @@ type Field struct {
 	Default  string   `yaml:"default"`
 	Hint     string   `yaml:"hint"`
 	Advanced bool     `yaml:"advanced"`
+	Optional bool     `yaml:"optional"`
 	Checked  *bool    `yaml:"checked"` // a site is opened from the node before applying, unless this is false
 }
 
@@ -137,7 +138,7 @@ func read(from fs.FS, id string) (*Module, error) {
 		}
 	}
 	parts := map[string]**template.Template{"entry.json": &m.entry, "profile.json": &m.profile, "link.txt": &m.link}
-	if m.Links > 0 {
+	if m.Links > 0 && m.Runs == Xray { // the gate connects by the same link as an app
 		parts["outbound.json"] = &m.outbound
 	}
 	for name, to := range parts {
@@ -154,8 +155,11 @@ func read(from fs.FS, id string) (*Module, error) {
 
 func (f Field) check(s string) error {
 	ok := true
+	if s == "" && f.Optional {
+		return nil
+	}
 	switch f.Type {
-	case "site":
+	case "site", "domain":
 		ok = fleet.IsHost(s) && net.ParseIP(s) == nil
 	case "choice":
 		ok = slices.Contains(f.Options, s)
@@ -197,12 +201,18 @@ func (s Set) Check(f *fleet.Fleet) error {
 				}
 			}
 			for _, name := range slices.Sorted(maps.Keys(m.Fields)) {
-				if _, ok := e.Fields[name]; !ok && m.Fields[name].Default == "" {
+				if _, ok := e.Fields[name]; !ok && m.Fields[name].Default == "" && !m.Fields[name].Optional {
 					out = append(out, f.Problem(e.Line, "entry-field-missing", "entry", e.Title(), "protocol", m.Title, "field", name, "hint", m.Fields[name].what()))
 				}
 			}
+			if len(e.Fine) > 0 && m.Runs != Xray {
+				out = append(out, f.Problem(e.Line, "fine-not-xray", "entry", e.Title(), "protocol", m.Title))
+			}
 			if e.Off {
 				continue
+			}
+			if v := e.Fields["domain"]; v.Text != "" && e.Port != 443 && m.Fields["domain"].Type == "domain" {
+				out = append(out, f.Problem(v.Line, "entry-domain-port", "entry", e.Title()))
 			}
 			port := fmt.Sprint(e.Port, "/", m.Network)
 			if other := ports[port]; other != "" {
@@ -223,7 +233,11 @@ func (s Set) Check(f *fleet.Fleet) error {
 func (s Set) Linking(n *fleet.Node) *fleet.Entry {
 	var best *fleet.Entry
 	for _, e := range n.Active() {
-		if m := s[e.Protocol]; m != nil && m.Links > 0 && (best == nil || m.Links > s[best.Protocol].Links) {
+		m := s[e.Protocol]
+		if m == nil || m.Links == 0 {
+			continue
+		}
+		if best == nil || e.Links && !best.Links || e.Links == best.Links && m.Links > s[best.Protocol].Links {
 			best = e
 		}
 	}
@@ -295,6 +309,9 @@ func makeKeys(from keys.Scope, wanted map[string]string) (map[string]any, error)
 func (e *Entry) Settings() string {
 	var out []string
 	for _, name := range slices.Sorted(maps.Keys(e.Fields)) {
+		if e.Fields[name] == "" && e.Module.Fields[name].Optional {
+			continue
+		}
 		out = append(out, name+"="+e.Fields[name])
 	}
 	return strings.Join(out, " ")
@@ -367,19 +384,61 @@ func (e *Entry) with(own map[string]any) map[string]any {
 }
 
 // Between returns both sides of a link between nodes: the account here and the outbound at the node that sends
-// traffic. The way is what happens to the traffic from here on.
-func (e *Entry) Between(from, way string) (account, outbound map[string]any, err error) {
+// traffic. The way is what happens to the traffic from here on. An entry of the gate has a link instead of an outbound.
+func (e *Entry) Between(from, way string) (account, outbound map[string]any, link string, err error) {
 	own, err := makeKeys(e.seed.Link(e.node.ID, e.ID, from, way, e.Revision), e.Module.Keys.Profile)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	data := e.with(own)
-	data["Address"], data["Port"] = e.node.Address, e.Port
 	if account, err = e.json(e.Module.profile, data); err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
+	if e.Module.Runs == Gate {
+		link, err = e.link(data, "")
+		return account, nil, link, err
+	}
+	data["Address"], data["Port"] = e.node.Address, e.Port
 	outbound, err = e.json(e.Module.outbound, data)
-	return account, outbound, err
+	return account, outbound, "", err
+}
+
+// checker stands for the panel, which comes in like a phone to see whether an entry works. No id has a dot in it.
+const checker = "check."
+
+// about the panel as a phone. Its tunnel address is the last one, no profile gets that far.
+func (e *Entry) check() (map[string]any, error) {
+	own, err := makeKeys(e.seed.Link(e.node.ID, e.ID, checker, "", e.Revision), e.Module.Keys.Profile)
+	if err != nil {
+		return nil, err
+	}
+	out := e.with(own)
+	if e.Module.Phones > 0 {
+		address, err := keys.TunnelAddress(fleet.MaxProfile, fleet.MaxRoute, 1, 1)
+		if err != nil {
+			return nil, err
+		}
+		out["Address"] = address.String()
+	}
+	return out, nil
+}
+
+// CheckUser is the panel among the profiles of an entry.
+func (e *Entry) CheckUser() (map[string]any, error) {
+	data, err := e.check()
+	if err != nil {
+		return nil, err
+	}
+	return e.json(e.Module.profile, data)
+}
+
+// CheckLink is what the panel comes in with.
+func (e *Entry) CheckLink() (string, error) {
+	data, err := e.check()
+	if err != nil {
+		return "", err
+	}
+	return e.link(data, "check")
 }
 
 func (e *Entry) json(t *template.Template, data any) (map[string]any, error) {
@@ -401,6 +460,10 @@ func (e *Entry) Link(u fleet.Use, phone int, title string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return e.link(data, title)
+}
+
+func (e *Entry) link(data map[string]any, title string) (string, error) {
 	host := e.node.Address
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"

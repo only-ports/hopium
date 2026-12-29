@@ -18,7 +18,15 @@ import (
 	"github.com/only-ports/hopium/internal/store"
 )
 
-func (p *Panel) state(*request, api.None) (api.State, error) {
+func (p *Panel) state(r *request, _ api.None) (api.State, error) {
+	out, err := p.everything()
+	if err == nil && r.key != nil && r.key.Group != "" {
+		return only(out, r.key.Group), nil
+	}
+	return out, err
+}
+
+func (p *Panel) everything() (api.State, error) {
 	var out api.State
 	a := p.app()
 	f, mods, err := a.Read()
@@ -37,6 +45,14 @@ func (p *Panel) state(*request, api.None) (api.State, error) {
 	if err != nil {
 		return out, err
 	}
+	pages, err := a.Pages()
+	if err != nil {
+		return out, err
+	}
+	fine, err := a.FineTexts(f)
+	if err != nil {
+		return out, err
+	}
 	if err := p.describe(a, f, &out); err != nil {
 		out.Problems = problems(err)
 		return out, nil
@@ -51,7 +67,7 @@ func (p *Panel) state(*request, api.None) (api.State, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, n := range f.Nodes {
-		s := api.Server{ID: n.ID, Name: n.Title(), Address: n.Address, SSH: n.SSH, Look: p.looks[n.ID]}
+		s := api.Server{ID: n.ID, Name: n.Title(), Address: n.Address, SSH: n.SSH, Fine: fine[n.ID], Look: p.looks[n.ID]}
 		for _, x := range n.Exits {
 			s.Exits = append(s.Exits, api.Exit{ID: x.ID, Name: x.Title(), Type: x.Type, Address: x.Address, HasLogin: a.HasLogin(x.ID)})
 		}
@@ -67,7 +83,12 @@ func (p *Panel) state(*request, api.None) (api.State, error) {
 					fields[name] = v.Text
 				}
 			}
-			s.Entries = append(s.Entries, api.Entry{ID: e.ID, Protocol: e.Protocol, Port: e.Port, Fields: fields})
+			one := api.Entry{ID: e.ID, Protocol: e.Protocol, Port: e.Port, Fields: fields, Fine: fine[n.ID+"/"+e.ID]}
+			if c, ok := p.probes[n.ID+"/"+e.ID]; ok {
+				one.Check = &c
+			}
+			one.Links = mods.Linking(n) == e
+			s.Entries = append(s.Entries, one)
 		}
 		out.Servers = append(out.Servers, s)
 	}
@@ -79,7 +100,7 @@ func (p *Panel) state(*request, api.None) (api.State, error) {
 		out.Groups = append(out.Groups, one)
 	}
 	for _, x := range f.Profiles {
-		one := api.Profile{ID: x.ID, Name: x.Title(), Group: x.Group, Off: x.Off, Connected: came[x.ID], PhonesGiven: x.Given,
+		one := api.Profile{ID: x.ID, Name: x.Title(), Group: x.Group, Off: x.Off, Connected: came[x.ID], Page: pages[x.ID], PhonesGiven: x.Given,
 			OwnRoutes: x.Routes != nil, OwnUntil: !x.Until.IsZero(), Traffic: x.Traffic.String(), Limit: x.Traffic.Bytes, Used: count.profiles[x.ID], Spent: count.spent[x.ID]}
 		if until := f.UntilOf(x); !until.IsZero() {
 			one.Until, one.Ended = until.Format(time.DateOnly), !p.Now().Before(node.End(f, x))
@@ -98,7 +119,7 @@ func (p *Panel) state(*request, api.None) (api.State, error) {
 }
 
 func toProtocol(m *module.Module) api.Protocol {
-	out := api.Protocol{ID: m.ID, Title: m.Title, Network: m.Network, Port: m.Port, Phones: m.Phones, Apps: m.Apps, Fields: map[string]api.Field{}, TellsList: m.Runs == module.Gate}
+	out := api.Protocol{ID: m.ID, Title: m.Title, Network: m.Network, Port: m.Port, Phones: m.Phones, Apps: m.Apps, Fields: map[string]api.Field{}, TellsList: m.Runs == module.Gate, Links: m.Links > 0}
 	for name, f := range m.Fields {
 		out.Fields[name] = api.Field{Type: f.Type, Options: f.Options, Default: f.Default, Advanced: f.Advanced}
 	}
@@ -158,7 +179,7 @@ func (p *Panel) addServer(r *request, in api.NewServer) (api.ID, error) {
 func (p *Panel) editServer(r *request, in api.ServerEdit) (api.None, error) {
 	id := r.PathValue("id")
 	name := p.serverName(id)
-	err := p.app().EditServer(id, app.ServerEdit{Name: in.Name, Address: in.Address, SSH: in.SSH, HostKey: in.Key})
+	err := p.app().EditServer(id, app.ServerEdit{Name: in.Name, Address: in.Address, SSH: in.SSH, HostKey: in.Key, Fine: in.Fine})
 	if err == nil {
 		p.note(map[bool]string{true: "server-key", false: "server-changed"}[in.Key != nil], "name", name)
 	}
@@ -438,15 +459,33 @@ func (p *Panel) addEntry(r *request, in api.NewEntry) (api.None, error) {
 	return api.None{}, err
 }
 
-func (p *Panel) editEntry(r *request, in api.NewEntry) (api.None, error) {
+func (p *Panel) editEntry(r *request, in api.EntryEdit) (api.None, error) {
 	ctx, cancel := longWork(r.Context())
 	defer cancel()
 	id := r.PathValue("id")
-	err := p.app().EditEntry(ctx, id, r.PathValue("entry"), app.EntryEdit{Port: in.Port, Fields: in.Fields})
+	x := app.EntryEdit{Fine: in.Fine, Links: in.Links}
+	if in.Port != nil {
+		x.Port = *in.Port
+	}
+	if in.Fields != nil {
+		x.Fields = *in.Fields
+	}
+	err := p.app().EditEntry(ctx, id, r.PathValue("entry"), x)
 	if err == nil {
-		p.note("entry-changed", "name", p.serverName(id), "protocol", in.Protocol)
+		p.note("entry-changed", "name", p.serverName(id), "protocol", p.protocolOf(id, r.PathValue("entry")))
 	}
 	return api.None{}, err
+}
+
+func (p *Panel) protocolOf(server, entry string) string {
+	if f, _, err := p.app().Read(); err == nil && f.Node(server) != nil {
+		for _, e := range f.Node(server).Entries {
+			if e.ID == entry {
+				return e.Protocol
+			}
+		}
+	}
+	return entry
 }
 
 func (p *Panel) removeEntry(r *request, _ api.None) (api.None, error) {

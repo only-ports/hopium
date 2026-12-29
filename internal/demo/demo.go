@@ -29,6 +29,7 @@ import (
 
 	"github.com/only-ports/hopium/internal/app"
 	"github.com/only-ports/hopium/internal/fleet"
+	"github.com/only-ports/hopium/internal/probe"
 	"github.com/only-ports/hopium/internal/problem"
 	"github.com/only-ports/hopium/internal/remote"
 )
@@ -41,6 +42,7 @@ type World struct {
 
 	mu       sync.Mutex
 	machines map[string]*machine
+	first    string
 	site     *tls.Config
 }
 
@@ -65,6 +67,7 @@ func New(pace time.Duration) *World {
 // Use puts the world in the place of the internet.
 func (w *World) Use(a *app.App) {
 	a.Connect, a.Dial = w.connect, w.dial
+	a.Lookup = w.lookup
 	a.Data = func(ctx context.Context, _, name string) ([]byte, error) { return lists[name], nil }
 	a.Programs = func(ctx context.Context, arch string) (xray, gate []byte, err error) {
 		return []byte("xray"), []byte("gate"), wait(ctx, 2*w.Pace)
@@ -76,6 +79,20 @@ var lists = map[string][]byte{
 	"geosite.dat": []byte("\n\x1a\n\x07YOUTUBE\x12\x0f\x08\x02\x12\x0byoutube.com" +
 		"\n\x1f\n\x10CATEGORY-ADS-ALL\x12\x0b\x08\x02\x12\x07ads.com"),
 	"geoip.dat": []byte("\n\x10\n\x04TEST\x12\x08\n\x04\xcb\x00\x71\x00\x10\x18"),
+}
+
+// Prober says that entries on port 2053 are blocked and all others work.
+type Prober struct{}
+
+// Online is always true here.
+func (Prober) Online(context.Context) bool { return true }
+
+// Look reads the port out of a link or a file.
+func (Prober) Look(ctx context.Context, text string) probe.Result {
+	if ctx.Err() != nil || strings.Contains(text, ":2053") {
+		return probe.Result{State: probe.Freezes}
+	}
+	return probe.Result{State: probe.Works, Took: 120 * time.Millisecond}
 }
 
 // Key is the fingerprint of every server here.
@@ -91,6 +108,9 @@ func (w *World) machine(address string) *machine {
 			m.failures = 1
 		}
 		w.machines[address] = m
+		if w.first == "" {
+			w.first = address
+		}
 	}
 	return m
 }
@@ -113,6 +133,13 @@ func (w *World) connect(ctx context.Context, n *fleet.Node) (remote.Machine, err
 		return nil, problem.New("ssh-refused", "node", n.Title(), "user", "root", "key", "")
 	}
 	return m, nil
+}
+
+// lookup knows every name: it leads to the server that came first.
+func (w *World) lookup(context.Context, string) ([]string, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return []string{w.first}, nil
 }
 
 func (w *World) dial(ctx context.Context, _, address string) (net.Conn, error) {

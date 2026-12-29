@@ -31,6 +31,7 @@ type Options struct {
 	Version  string
 	Demo     bool
 	Adjust   func(*app.App)                                              // puts made-up servers in the place of real ones
+	Prober   Prober                                                      // comes in through entries, may be nil
 	Say      func(language, key string, values map[string]string) string // the texts of the pages, for messages
 	Now      func() time.Time
 	Log      *log.Logger
@@ -59,7 +60,9 @@ type Panel struct {
 	}
 	work sync.WaitGroup
 
-	whole  sync.RWMutex   // held by calls, restoring a backup needs the panel for itself
+	whole  sync.RWMutex         // held by calls, restoring a backup needs the panel for itself
+	probes map[string]api.Check // by server/entry
+	probed time.Time
 	missed map[string]int // how many looks in a row a server has not answered
 	unsure []string       // profiles that some server does not know yet to be out of traffic
 }
@@ -74,7 +77,7 @@ func New(o Options) (*Panel, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	p := &Panel{Options: o, mux: http.NewServeMux(), calls: map[string]call{}, looks: map[string]*api.Look{}, began: map[string]time.Time{}, busy: map[string]*sync.Mutex{}, jobs: map[string]*api.Job{}, missed: map[string]int{}}
+	p := &Panel{Options: o, mux: http.NewServeMux(), calls: map[string]call{}, looks: map[string]*api.Look{}, began: map[string]time.Time{}, busy: map[string]*sync.Mutex{}, jobs: map[string]*api.Job{}, missed: map[string]int{}, probes: map[string]api.Check{}}
 	if err := p.app().Prepare(); err != nil {
 		return nil, err
 	}

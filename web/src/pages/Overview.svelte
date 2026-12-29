@@ -2,14 +2,13 @@
 <script lang="ts">
   import type { Server, Traffic as Counted } from "../api.ts";
   import { call } from "../call.ts";
-  import { fleet, healthOf, isBlocking, isWaiting } from "../fleet.svelte.ts";
+  import { fleet, healthOf, isBad, isBlocking, isWaiting } from "../fleet.svelte.ts";
   import Network from "../overview/Network.svelte";
   import Traffic from "../overview/Traffic.svelte";
   import Icon from "../parts/Icon.svelte";
   import Page from "../parts/Page.svelte";
   import Section from "../parts/Section.svelte";
   import { session } from "../session.svelte.ts";
-  import { Task } from "../task.svelte.ts";
   import { t, words } from "../words.svelte.ts";
   import NoServers from "./NoServers.svelte";
   import PhoneNotice from "./PhoneNotice.svelte";
@@ -17,20 +16,22 @@
 
   const ill = $derived(fleet.servers.filter((s) => ["warning", "danger"].includes(healthOf(s).level)));
   /** The first thing to do about a server. */
-  function reasonOf({ job, look }: Server): string {
+  function reasonOf({ job, look, entries }: Server): string {
     const p = (job?.state === "failed" ? job.problems[0] : undefined) ?? look?.problems[0] ?? look?.advice.find((a) => a.code === "advice-firewall" || isBlocking(a));
     if (p) return words.problem(p);
     if (look?.state === "empty") return t("server.empty");
+    const bad = entries.filter(isBad);
+    if (bad.length) return t("blocked.about", { list: bad.map((e) => fleet.protocol(e.protocol)?.title).join(", ") });
     return isWaiting(look) ? t("server.changes", { count: look!.plan!.changes.length }) : "";
   }
 
-  const loading = new Task();
   let days = $state(30);
   let traffic = $state.raw<Counted>();
   $effect(() => {
-    const query = { days: String(days) };
+    const asked = days;
     void fleet.state;
-    void loading.run(() => call("GET /traffic", { query })).then((done) => done && (traffic = done.value));
+    // The last choice counts, whatever answer comes last. Without an answer the old numbers stay.
+    call("GET /traffic", { query: { days: String(asked) } }).then((now) => asked === days && (traffic = now), () => undefined);
   });
 
   /** A copy that is too old is worth a line, but only for somebody who has set the copies up. */

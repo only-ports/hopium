@@ -126,6 +126,37 @@ A webhook gets a `POST` with JSON:
 
 The header `Hopium-Signature` is `sha256=` and HMAC-SHA256 of the body in hex, with the key that the panel has shown once.
 
+## One link that renews itself
+
+Give an entry of Placebo your own domain: make an A record that leads to the server, put the entry on port 443 and type the name
+into "Your own domain". The server gets a certificate from Let's Encrypt by itself, so you agree to its terms by this.
+
+Then every profile has one link. In a browser it shows how to set up a phone. In v2rayNG, Happ and other apps it is a
+subscription: they come back every 6 hours and take new addresses and ports. Everybody else sees an ordinary site there.
+
+- Such an app gets the entries of VLESS. Files of AmneziaWG are still handed out one by one, and the Placebo app does not need
+  the link: it asks through any of its connections.
+- When access has ended, the app shows that instead of the servers.
+- The link lives on the first two servers with a domain. A new key of the profile makes a new link.
+- Whoever breaks into such a server can use the profiles on all servers.
+
+## When an entry is blocked
+
+Every 10 minutes the panel comes in through every entry like a phone and downloads a little. It tells apart an entry that does
+not answer from one that begins and freezes, both look like a block when the server itself works. It sees only the network
+where it stands, so a panel at home sees what you see at home. On a Mac the panel can not check VLESS.
+
+The page of the server then offers another port, one more protocol, or another address. With another machine the keys stay: run
+the usual command there, type its address and press "Install".
+
+## Fine settings
+
+A server and an entry of VLESS have a field for settings of Xray in YAML. They are laid over what Hopium has made: a named field
+changes, `null` removes it, a list is replaced as a whole. In the file it is the field `xray`.
+
+Hopium knows which fields may be there and stops at every other one. Xray itself would silently ignore a mistake in a name.
+Addresses, keys, routes and counters are not among them, and neither is a log of the sites people open.
+
 ## Backups
 
 Set a password in the settings, and the panel makes a copy every day and keeps the last 14. A copy has the keys of everything.
@@ -149,9 +180,10 @@ The file is a `tar.gz` encrypted with [age](https://age-encryption.org), `age -d
 
 ## What the panel can not do yet
 
-It has no domain of its own and no access for programs. Only the Placebo app
-[learns about changes by itself](server.md#what-phones-learn-by-themselves). In other apps a profile is an ordinary link: after a
-new address or port the person needs a new one.
+It opens only at `localhost` and has no domain of its own. Programs use [the API](api.md).
+
+The Placebo app [learns about changes by itself](server.md#what-phones-learn-by-themselves). Other apps do it only with
+[one link that renews itself](#one-link-that-renews-itself), otherwise a person needs a new link after a new address or port.
 
 ## Build the image
 

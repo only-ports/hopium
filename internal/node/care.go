@@ -53,6 +53,9 @@ func parseTraffic(text string) (map[string]int64, error) {
 		name, _ := strings.CutPrefix(s.Name, "user>>>")
 		name, _, _ = strings.Cut(name, ">>>traffic")
 		if strings.HasPrefix(name, linkPrefix) {
+			if name == checkName {
+				continue // the panel itself
+			}
 			name, _, _ = strings.Cut(name, ">") // several ways of one node are one link
 		}
 		sum[name] += s.Value

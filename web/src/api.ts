@@ -52,11 +52,20 @@ export interface Login {
   code: string;
 }
 
+export interface Check {
+  at: number;
+  state: "works" | "silent" | "freezes" | "unknown";
+  milliseconds: number;
+}
+
 export interface Entry {
   id: string;
   protocol: string;
   port: number;
   fields: Record<string, string>;
+  links: boolean;
+  fine: string;
+  check: Check | null;
 }
 
 export interface Exit {
@@ -112,6 +121,7 @@ export interface Server {
   ssh: string;
   entries: Entry[];
   exits: Exit[];
+  fine: string;
   look: Look | null;
   job: Job | null;
 }
@@ -180,10 +190,11 @@ export interface Profile {
   servers: string[];
   connected: boolean;
   phonesGiven: number[];
+  page: string;
 }
 
 export interface Field {
-  type: "text" | "site" | "number" | "flag" | "choice";
+  type: "text" | "site" | "domain" | "number" | "flag" | "choice";
   options: string[];
   default: string;
   advanced: boolean;
@@ -197,6 +208,7 @@ export interface Protocol {
   phones: number;
   apps: string[];
   fields: Record<string, Field>;
+  links: boolean;
   tellsList: boolean;
 }
 
@@ -259,6 +271,7 @@ export interface ServerEdit {
   address?: string;
   ssh?: string;
   key?: string;
+  fine?: string;
 }
 
 export interface Apply {
@@ -272,6 +285,13 @@ export interface Improve {
 export interface RemoveServer {
   code: string;
   gone: boolean;
+}
+
+export interface EntryEdit {
+  port?: number;
+  fields?: Record<string, string>;
+  fine?: string;
+  links?: boolean;
 }
 
 export interface Proxy {
@@ -320,6 +340,11 @@ export interface FilterEdit {
   name?: string;
   lines?: string[];
   url?: string;
+}
+
+export interface FineFields {
+  server: string[];
+  entry: string[];
 }
 
 export interface RuleSetEdit {
@@ -452,16 +477,34 @@ export interface SessionID {
   id: number;
 }
 
+export interface ProgramKey {
+  id: number;
+  name: string;
+  level: "look" | "access" | "all";
+  group: string;
+  until: string;
+  created: number;
+  seen: number;
+}
+
+export interface NewKey {
+  name: string;
+  level: "look" | "access" | "all";
+  group: string;
+  until: string;
+  code: string;
+}
+
+export interface Secret {
+  secret: string;
+}
+
 export interface Token {
   token: string;
 }
 
 export interface Webhook {
   url: string;
-}
-
-export interface Secret {
-  secret: string;
 }
 
 export interface Notices {
@@ -512,10 +555,11 @@ export interface Calls {
   "GET /servers/{id}/look": { in: null; out: Look };
   "GET /servers/{id}/offer": { in: null; out: Offer };
   "POST /servers/{id}/apply": { in: Apply; out: null };
+  "POST /servers/{id}/check": { in: null; out: null };
   "POST /servers/{id}/improve": { in: Improve; out: null };
   "POST /servers/{id}/remove": { in: RemoveServer; out: null };
   "POST /servers/{id}/entries": { in: NewEntry; out: null };
-  "PATCH /servers/{id}/entries/{entry}": { in: NewEntry; out: null };
+  "PATCH /servers/{id}/entries/{entry}": { in: EntryEdit; out: null };
   "DELETE /servers/{id}/entries/{entry}": { in: null; out: null };
   "POST /servers/{id}/exits": { in: ExitEdit; out: ID };
   "PATCH /servers/{id}/exits/{entry}": { in: ExitEdit; out: ID };
@@ -530,6 +574,7 @@ export interface Calls {
   "POST /filters": { in: FilterEdit; out: ID };
   "PATCH /filters/{id}": { in: FilterEdit; out: null };
   "DELETE /filters/{id}": { in: null; out: null };
+  "GET /fine-fields": { in: null; out: FineFields };
   "GET /ready-lists": { in: null; out: string[] };
   "POST /rule-sets": { in: RuleSetEdit; out: ID };
   "PATCH /rule-sets/{id}": { in: RuleSetEdit; out: null };
@@ -543,6 +588,7 @@ export interface Calls {
   "DELETE /profiles/{id}": { in: null; out: Access };
   "POST /profiles/{id}/replace": { in: null; out: Access };
   "GET /profiles/{id}/links": { in: null; out: Link[] };
+  "GET /profiles/{id}/page": { in: null; out: QR };
   "POST /profiles/{id}/phones": { in: Phone; out: PhoneFile };
   "GET /profiles/{id}/arrived": { in: null; out: Arrived };
   "GET /settings": { in: null; out: Settings };
@@ -550,6 +596,9 @@ export interface Calls {
   "POST /settings/spare-codes": { in: Code; out: SpareCodes };
   "POST /settings/language": { in: Language; out: null };
   "POST /settings/log-out": { in: SessionID; out: null };
+  "GET /keys": { in: null; out: ProgramKey[] };
+  "POST /keys": { in: NewKey; out: Secret };
+  "POST /keys/delete": { in: SessionID; out: null };
   "POST /settings/telegram": { in: Token; out: null };
   "POST /settings/webhook": { in: Webhook; out: Secret };
   "POST /settings/notices": { in: Notices; out: null };

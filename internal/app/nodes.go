@@ -394,7 +394,10 @@ func (a *App) Improve(ctx context.Context, id, code string) error {
 }
 
 // ServerEdit is what can be changed about a server without a look at it. What is nil stays.
-type ServerEdit struct{ Name, Address, SSH, HostKey *string }
+type ServerEdit struct {
+	Name, Address, SSH, HostKey *string
+	Fine                        *string // YAML
+}
 
 // EditServer writes changes of a server into the file.
 func (a *App) EditServer(id string, x ServerEdit) error {
@@ -416,6 +419,11 @@ func (a *App) EditServer(id string, x ServerEdit) error {
 			e.Delete("nodes", n.ID, field)
 		} else if value != nil {
 			e.Set(*value, "nodes", n.ID, field)
+		}
+	}
+	if x.Fine != nil {
+		if err := e.SetFine(*x.Fine, "nodes", n.ID, "xray"); err != nil {
+			return err
 		}
 	}
 	_, err = a.save(e)
@@ -618,6 +626,8 @@ func (a *App) RemoveServer(ctx context.Context, name string, gone bool) error {
 type EntryEdit struct {
 	Port   int
 	Fields map[string]string
+	Fine   *string // YAML
+	Links  *bool   // other servers come in here
 }
 
 // EditEntry changes an entry in the file. Its keys stay, but links hold these settings too.
@@ -643,10 +653,30 @@ func (a *App) EditEntry(ctx context.Context, server, entry string, x EntryEdit) 
 		e.Set(x.Port, "nodes", n.ID, "entries", old.ID, "port")
 	}
 	for name, value := range x.Fields {
+		if value == "" && a.mods[old.Protocol].Fields[name].Optional {
+			e.Delete("nodes", n.ID, "entries", old.ID, name)
+			continue
+		}
 		e.Set(value, "nodes", n.ID, "entries", old.ID, name)
+	}
+	if x.Links != nil {
+		for _, other := range n.Entries { // only one of them
+			e.Delete("nodes", n.ID, "entries", other.ID, "links")
+		}
+		setFlag(e, x.Links, "nodes", n.ID, "entries", old.ID, "links")
+	}
+	if x.Fine != nil {
+		if err := e.SetFine(*x.Fine, "nodes", n.ID, "entries", old.ID, "xray"); err != nil {
+			return err
+		}
 	}
 	if _, err := a.result(e); err != nil {
 		return err
+	}
+	if domain := x.Fields["domain"]; domain != "" && domain != old.Fields["domain"].Text {
+		if err := a.checkDomain(ctx, domain, n.Address); err != nil {
+			return err
+		}
 	}
 	if site := x.Fields["site"]; site != "" && site != old.Fields["site"].Text {
 		m, err := a.Connect(ctx, n)

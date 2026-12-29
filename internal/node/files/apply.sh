@@ -15,6 +15,7 @@ stage=$1
 etc=/etc/hopium-node
 lib=/usr/local/lib/hopium-node
 run=/run/hopium-node
+state=/var/lib/hopium-node
 manifest=$etc/manifest
 user=hopium-node
 xray_unit=hopium-node-xray.service
@@ -78,7 +79,7 @@ remove_files() {
     rm -f "$manifest"
 }
 remove_user() {
-    rm -rf "$run"
+    rm -rf "$run" "$state"
     rmdir "$etc" "$lib" 2> /dev/null
     userdel "$user" 2> /dev/null
 }

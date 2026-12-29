@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Entry } from "../api.ts";
   import { call } from "../call.ts";
-  import { fleet, healthOf, isBlocking, isWaiting, siteOf } from "../fleet.svelte.ts";
+  import { fleet, healthOf, isBad, isBlocking, isWaiting, siteOf } from "../fleet.svelte.ts";
   import Callout from "../parts/Callout.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import Field from "../parts/Field.svelte";
+  import FineField from "../parts/FineField.svelte";
   import Icon from "../parts/Icon.svelte";
   import Page from "../parts/Page.svelte";
   import Problems from "../parts/Problems.svelte";
@@ -14,6 +15,7 @@
   import { router } from "../router.svelte.ts";
   import { Task } from "../task.svelte.ts";
   import { t, words } from "../words.svelte.ts";
+  import Blocked from "./Blocked.svelte";
   import EntryDialog from "./EntryDialog.svelte";
   import Exits from "./Exits.svelte";
   import PhoneNotice from "./PhoneNotice.svelte";
@@ -24,9 +26,10 @@
   const server = $derived(fleet.server(id)!);
   const look = $derived(server.look);
   const job = $derived(server.job);
+  const bad = $derived(server.look?.state === "works" ? server.entries.filter(isBad) : []);
   const isBusy = $derived(job?.state === "running" || job?.state === "queued");
   const isLooking = $derived(!!fleet.looking[id]);
-  const known = $derived(look?.problems.find((p) => p.code === "host-key-changed")?.values?.key);
+  const known = $derived(look?.problems.find((p) => p.code === "host-key-changed" || p.code === "host-key-new")?.values?.key);
   /** Nobody gets in while the firewall is closed, so this comes before everything else. */
   const closed = $derived(look?.advice.find((a) => a.code === "advice-firewall"));
   const advice = $derived(look?.advice.filter((a) => a !== closed && !isBlocking(a)) ?? []);
@@ -38,6 +41,9 @@
   const editing = new Task();
   const removing = new Task();
   const starting = new Task();
+  const checking = new Task();
+  let isFineOpen = $state(false);
+  let fine = $state("");
   let isPlanOpen = $state(false);
   let isEntryOpen = $state(false);
   let entry = $state.raw<Entry>();
@@ -78,6 +84,20 @@
     await fleet.look(server, true);
   }
 
+  /** A look from inside, and then through every entry like a phone. */
+  async function checkAll() {
+    await fleet.look(server, true);
+    if (server.look?.state === "works") await checking.run(() => call("POST /servers/{id}/check", { id }));
+    await fleet.load();
+  }
+
+  async function saveFine(e: SubmitEvent) {
+    e.preventDefault();
+    if (!(await editing.run(() => call("PATCH /servers/{id}", { id, body: { fine } })))) return;
+    isFineOpen = false;
+    await fleet.load();
+  }
+
   async function trust(key: string) {
     if (await editing.run(() => call("PATCH /servers/{id}", { id, body: { key } }))) await fleet.look(server, true);
   }
@@ -113,10 +133,11 @@
 
 {#snippet status()}<Status health={healthOf(server, isLooking)} />{/snippet}
 {#snippet actions()}
-  <button class="button secondary" type="button" disabled={isLooking || isBusy} aria-busy={isLooking} onclick={() => fleet.look(server, true)}><Icon name={isLooking ? "loader" : "refresh"} />{t("server.check")}</button>
+  <button class="button secondary" type="button" disabled={isLooking || isBusy || checking.busy} aria-busy={isLooking || checking.busy} onclick={checkAll}><Icon name={isLooking || checking.busy ? "loader" : "refresh"} />{t("server.check")}</button>
 {/snippet}
 
 {#snippet addEntry()}<button class="button secondary" type="button" disabled={isBusy} onclick={() => openEntry()}><Icon name="plus" />{t("entry.add")}</button>{/snippet}
+{#snippet openFine()}<button class="button secondary" type="button" onclick={() => { fine = server.fine; editing.problems = []; isFineOpen = true; }}><Icon name="edit" />{t("edit")}</button>{/snippet}
 {#snippet edit()}<button class="button secondary" type="button" disabled={isBusy} onclick={openEdit}><Icon name="edit" />{t("edit")}</button>{/snippet}
 <Page title={server.name} back={{ label: t("servers.title"), href: "/servers" }} {status} {actions}>
   {#if job && isBusy}
@@ -166,11 +187,13 @@
     <Problems list={improving.problems} />
   {/if}
 
+  {#if bad.length && !isBusy}<Blocked {server} {bad} onport={openEntry} onprotocol={() => openEntry()} />{/if}
+
   <Section title={t("server.entries")} isFlush actions={addEntry}>
     <ul class="rows">
       {#each server.entries as e (e.id)}
         <li class="row">
-          <span class="row-main"><span class="row-title">{titleOf(e)}</span><span class="row-note">{t("entry.port", { port: e.port })}/{fleet.protocol(e.protocol)?.network}{siteOf(e) ? `, ${siteOf(e)}` : ""}</span></span>
+          <span class="row-main"><span class="row-title">{titleOf(e)}</span><span class="row-note">{t("entry.port", { port: e.port })}/{fleet.protocol(e.protocol)?.network}{siteOf(e) ? `, ${siteOf(e)}` : ""}</span>{#if e.check}<span class={["row-note", { warning: isBad(e) }]}>{#if isBad(e)}<Icon name="warning" size={14} />{/if}{t(`entry.${e.check.state}`, { ms: e.check.milliseconds })}</span>{/if}</span>
           <span class="actions">
             <button class="button quiet icon-only" type="button" disabled={isBusy} aria-label="{t('edit')}: {titleOf(e)}" title={t("edit")} onclick={() => openEntry(e)}><Icon name="edit" /></button>
             {#if server.entries.length > 1}<button class="button quiet icon-only" type="button" disabled={isBusy} aria-label="{t('delete')}: {titleOf(e)}" title={t("delete")} onclick={() => (entryToRemove = e)}><Icon name="trash" /></button>{/if}
@@ -205,8 +228,18 @@
       {#if look}<div><dt>{t("server.checked")}</dt><dd>{words.moment(look.at)}</dd></div>{/if}
     </dl>
   </Section>
+  <Problems list={checking.problems} level="warning" />
+  <Section title={t("fine.title")} actions={openFine}>{#if server.fine}<pre class="mono small fine-text">{server.fine.trimEnd()}</pre>{:else}<p class="muted">{t("fine.none")}</p>{/if}</Section>
   <div class="actions"><button class="button danger" type="button" disabled={isBusy} onclick={() => { code = ""; isGone = false; removing.problems = []; isRemoveOpen = true; }}>{t("server.remove")}</button></div>
 </Page>
+
+<Dialog bind:open={isFineOpen} title={t("fine.title")} isWide>
+  <form class="form" onsubmit={saveFine} novalidate>
+    <FineField bind:value={fine} kind="server" />
+    <Problems list={editing.problems} />
+    <Submit task={editing} text={t("save")} oncancel={() => (isFineOpen = false)} />
+  </form>
+</Dialog>
 
 <PlanDialog {server} bind:open={isPlanOpen} />
 <EntryDialog {server} {entry} bind:open={isEntryOpen} />

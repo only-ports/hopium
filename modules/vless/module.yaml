@@ -4,7 +4,7 @@ about: VLESS with REALITY and Vision. It stands behind the site of somebody else
 runs: xray
 network: tcp
 port: 443
-links: 1
+links: 2
 apps: [v2rayNG, Happ, Hiddify, v2RayTun, Placebo]
 fields:
   site:

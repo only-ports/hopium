@@ -1762,6 +1762,78 @@ button.row:hover {
   text-underline-offset: 3px;
 }
 
+.fine-fields {
+  columns: 2 220px;
+  overflow-wrap: anywhere;
+}
+
+.fine-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.stack.wide-gap {
+  gap: 16px;
+}
+
+.callout-text > .actions {
+  margin-block-start: 6px;
+}
+
+.topbar-buttons {
+  display: flex;
+}
+
+.dialog.search {
+  width: min(calc(100vw - 24px), 560px);
+  margin-block-start: 12dvh;
+  overflow: hidden;
+}
+
+.search-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-block-end: 1px solid var(--line);
+  background: transparent;
+  font-size: 16px;
+}
+
+.search-input:focus {
+  outline: none;
+}
+
+.search-list {
+  max-height: 60dvh;
+  padding: 6px;
+  overflow-y: auto;
+}
+
+.search-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+
+.search-item.now {
+  background: var(--press);
+}
+
+.search-item .icon {
+  color: var(--text-2);
+}
+
+.search-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Numbers and pictures ---------- */
 
 .usage {

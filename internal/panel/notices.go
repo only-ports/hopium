@@ -28,9 +28,9 @@ import (
 
 // kinds of events that are worth a message. The owner can turn each of them off.
 var kinds = map[string]string{
-	"server-down": "servers", "server-up": "servers", "server-failed": "servers",
+	"server-down": "servers", "server-up": "servers", "server-failed": "servers", "entry-blocked": "servers", "entry-back": "servers",
 	"access-soon": "access", "access-ended": "access", "traffic-most": "traffic", "traffic-spent": "traffic",
-	"list-changed": "lists", "login": "login", "login-paused": "login",
+	"list-changed": "lists", "login": "login", "key-added": "login", "login-paused": "login",
 }
 
 // channels are where messages go, with their secrets.

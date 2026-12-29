@@ -81,6 +81,7 @@ Routes through three servers have a run of their own:
 
 - [The panel in the browser](docs/panel.md)
 - [Routes and rules](docs/routes.md)
+- [The API](docs/api.md)
 - [Every field of the file](hopium.example.yaml)
 - [What Hopium does on a server](docs/server.md)
 - [How to describe a protocol](docs/modules.md)

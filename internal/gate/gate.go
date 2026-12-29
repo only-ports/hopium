@@ -70,6 +70,13 @@ func open(c gateconfig.Config, l *lists) ([]server, error) {
 		}
 		out = append(out, s)
 	}
+	for _, x := range c.Links {
+		s, err := newLink(x)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
 	return out, nil
 }
 
@@ -154,7 +161,7 @@ func replace(servers []server, was, now gateconfig.Config) error {
 	if !reflect.DeepEqual(a, b) {
 		return errors.New("more than the lists has changed, a restart is needed")
 	}
-	for i, s := range servers {
+	for i, s := range servers[:min(len(servers), len(now.Entries))] { // links come after the entries
 		if err := s.access(now.Entries[i].Users, now.Ends); err != nil {
 			return err
 		}

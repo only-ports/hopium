@@ -3,6 +3,7 @@ package panel
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,6 +44,9 @@ func (p *Panel) addProfile(r *request, in api.NewProfile) (api.Access, error) {
 	ctx, done := p.peopleWork(r.Context())
 	defer done()
 	name := strings.TrimSpace(in.Name)
+	if r.key != nil && r.key.Group != "" {
+		in.Group = r.key.Group
+	}
 	id, err := p.app().AddProfile(ctx, app.NewProfile{Name: name, Group: in.Group, Until: in.Until, Traffic: in.Traffic})
 	return p.access(id, err, "profile-added", "name", name)
 }
@@ -51,6 +55,9 @@ func (p *Panel) editProfile(r *request, in api.ProfileEdit) (api.Access, error) 
 	ctx, done := p.peopleWork(r.Context())
 	defer done()
 	id := r.PathValue("id")
+	if r.key != nil && r.key.Group != "" && (in.Group != nil || in.Routes != nil) {
+		return api.Access{}, refuse(http.StatusForbidden, "key-weak")
+	}
 	name, code := p.profileName(id), "profile-changed"
 	if in.Off != nil {
 		code = map[bool]string{true: "profile-off", false: "profile-on"}[*in.Off]
@@ -138,4 +145,21 @@ func (p *Panel) arrived(r *request, _ api.None) (api.Arrived, error) {
 		err = p.store.UsedProfile(id, p.Now())
 	}
 	return api.Arrived{Used: used}, err
+}
+
+// page is the code of the address of a profile.
+func (p *Panel) page(r *request, _ api.None) (api.QR, error) {
+	pages, err := p.app().Pages()
+	if err != nil {
+		return api.QR{}, err
+	}
+	address := pages[r.PathValue("id")]
+	if address == "" {
+		return api.QR{}, refuse(http.StatusNotFound, "not-found")
+	}
+	code, err := picture(address)
+	if err != nil {
+		return api.QR{}, err
+	}
+	return *code, nil
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/only-ports/hopium/internal/demo"
 	"github.com/only-ports/hopium/internal/login"
 	"github.com/only-ports/hopium/internal/panel"
+	"github.com/only-ports/hopium/internal/probe"
 	"github.com/only-ports/hopium/internal/problem"
 	"github.com/only-ports/hopium/internal/programs"
 	"github.com/only-ports/hopium/internal/store"
@@ -83,6 +84,9 @@ func (t terminal) serve(ctx context.Context, isDemo bool) error {
 		return errors.New("this build has no pages, make one with ./build.sh")
 	}
 	o := panel.Options{Dir: t.dir, Cache: t.cache, Pages: pages, Say: web.Say, Version: programs.Version, Demo: isDemo, Log: log.New(os.Stderr, "", log.LstdFlags|log.LUTC)}
+	if !isDemo {
+		o.Prober = probe.Prober{Cache: t.cache, Page: probe.Usual}
+	}
 	if isDemo {
 		dir, err := os.MkdirTemp("", "hopium-demo-")
 		if err != nil {
@@ -90,6 +94,7 @@ func (t terminal) serve(ctx context.Context, isDemo bool) error {
 		}
 		defer os.RemoveAll(dir)
 		t.dir, o.Dir = dir, dir
+		o.Prober = demo.Prober{}
 		o.Adjust = func() func(*app.App) { return demo.New(time.Second).Use }()
 	}
 	o.Commands = api.Commands{Code: t.command("code", false), ResetCode: t.command("reset-code", true), ResetPassword: t.command("reset-password", true)}

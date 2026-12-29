@@ -19,7 +19,7 @@ import (
 	"github.com/only-ports/hopium/internal/gateconfig"
 	"github.com/only-ports/hopium/internal/keys"
 	"github.com/only-ports/hopium/internal/module"
-	"github.com/only-ports/hopium/internal/phonetest"
+	"github.com/only-ports/hopium/internal/phone"
 	"github.com/only-ports/hopium/modules"
 )
 
@@ -71,7 +71,7 @@ const home = "203.0.113.10:443"
 // site is a server with an entry of AmneziaWG and people.
 type site struct {
 	testing.TB
-	air   *phonetest.Air
+	air   *phone.Air
 	fleet *fleet.Fleet
 	entry *module.Entry
 	gate  *amneziaServer
@@ -95,7 +95,7 @@ profiles:
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &site{TB: t, air: &phonetest.Air{}, fleet: f, lists: newLists(gateconfig.Config{})}
+	s := &site{TB: t, air: &phone.Air{}, fleet: f, lists: newLists(gateconfig.Config{})}
 	if s.entry, err = mods.Bind(keys.Seed{7}, f.Nodes[0], f.Nodes[0].Entries[0]); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func account(name string) string {
 var machine int
 var machines sync.Mutex
 
-func (s *site) phone(name string, number int) *phonetest.Phone {
+func (s *site) phone(name string, number int) *phone.Phone {
 	s.Helper()
 	file, err := s.entry.Link(fleet.Use{Profile: s.fleet.Profile(name), Route: s.fleet.Routes[0]}, number, "Home")
 	if err != nil {
@@ -154,7 +154,7 @@ func (s *site) phone(name string, number int) *phonetest.Phone {
 	machine++
 	at := fmt.Sprintf("198.51.100.%d:5000", machine%250+1)
 	machines.Unlock()
-	p, err := phonetest.ConnectBy(s.air.Bind(at), file)
+	p, err := phone.ConnectBy(s.air.Bind(at), file)
 	if err != nil {
 		s.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func (s *site) phone(name string, number int) *phonetest.Phone {
 }
 
 // ask tells who the phone is to Xray.
-func ask(p *phonetest.Phone, wait time.Duration) (string, error) {
+func ask(p *phone.Phone, wait time.Duration) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	c, err := p.DialContext(ctx, "tcp", "192.0.2.1:80")
@@ -176,7 +176,7 @@ func ask(p *phonetest.Phone, wait time.Duration) (string, error) {
 	return string(b), err
 }
 
-func works(t testing.TB, p *phonetest.Phone, name string) {
+func works(t testing.TB, p *phone.Phone, name string) {
 	t.Helper()
 	want := strings.ReplaceAll(account(name), "-", "") + " to 192.0.2.1"
 	if got, err := ask(p, 10*time.Second); got != want {
@@ -184,7 +184,7 @@ func works(t testing.TB, p *phonetest.Phone, name string) {
 	}
 }
 
-func shut(t testing.TB, p *phonetest.Phone, name string) {
+func shut(t testing.TB, p *phone.Phone, name string) {
 	t.Helper()
 	if got, err := ask(p, 1500*time.Millisecond); err == nil {
 		t.Errorf("%s still gets through: %q", name, got)

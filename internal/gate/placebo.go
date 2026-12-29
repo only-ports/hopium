@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/crypto/acme"
+
 	"github.com/only-ports/placebo"
 
 	"github.com/only-ports/hopium/internal/gateconfig"
@@ -20,10 +22,13 @@ import (
 
 type placeboServer struct {
 	*placebo.Server
-	id     string
-	port   int
-	xray   string
-	lists  *lists
+	id    string
+	port  int
+	xray  string
+	lists *lists
+
+	certificates *certificates // nil without a domain
+
 	people atomic.Pointer[map[string]person] // by the name of a profile
 }
 
@@ -45,10 +50,13 @@ func newPlacebo(e gateconfig.Entry, xray string, l *lists) (server, error) {
 		return nil, errors.New("a name and the key of a certificate are needed")
 	}
 	s := &placeboServer{id: e.ID, port: e.Port, xray: xray, lists: l}
-	s.Server, err = placebo.NewServer(placebo.ServerConfig{
-		TLS:  &tls.Config{GetCertificate: placebo.SelfSigned(key, name)},
-		Dial: s.dial,
-	})
+	config := placebo.ServerConfig{TLS: &tls.Config{GetCertificate: placebo.SelfSigned(key, name)}, Dial: s.dial}
+	if domain, _ := e.Settings["domain"].(string); domain != "" {
+		s.certificates = newCertificates(domain, key)
+		config.TLS = &tls.Config{GetCertificate: s.certificates.get, NextProtos: []string{acme.ALPNProto}}
+		config.Site = pages{domain, l}
+	}
+	s.Server, err = placebo.NewServer(config)
 	return s, err
 }
 
@@ -95,6 +103,9 @@ func (s *placeboServer) serve(ctx context.Context) error {
 		return err
 	}
 	defer context.AfterFunc(ctx, func() { s.Close() })()
+	if s.certificates != nil {
+		go s.certificates.keep(ctx)
+	}
 	if err := s.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
