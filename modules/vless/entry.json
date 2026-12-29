@@ -1,0 +1,14 @@
+{
+  "protocol": "vless",
+  "settings": {"decryption": "none"},
+  "streamSettings": {
+    "network": "raw",
+    "security": "reality",
+    "realitySettings": {
+      "target": {{json (print .Fields.site ":443")}},
+      "serverNames": [{{json .Fields.site}}],
+      "privateKey": {{json .Entry.reality.private}},
+      "shortIds": [{{json .Entry.short_id}}]
+    }
+  }
+}

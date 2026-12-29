@@ -1,0 +1,22 @@
+version: 1
+title: Placebo
+about: Placebo looks like a browser that visits an ordinary site. It opens new sites faster than the others.
+runs: gate
+network: tcp
+port: 8443
+apps: [placebo]
+fields:
+  server_name:
+    type: site
+    default: www.example.org
+    checked: false
+    hint: the name in TLS that an observer sees
+  fingerprint:
+    type: choice
+    options: [auto, chrome, firefox]
+    default: auto
+    advanced: true
+    hint: the browser that apps look like
+keys:
+  entry: {certificate: p256}
+  profile: {key: secret}

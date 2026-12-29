@@ -1,0 +1,36 @@
+<!-- What was done in the panel. It keeps codes and values, so it is shown in the language of today. -->
+<script lang="ts">
+  import type { Event } from "../api.ts";
+  import { call } from "../call.ts";
+  import { fleet } from "../fleet.svelte.ts";
+  import Page from "../parts/Page.svelte";
+  import Problems from "../parts/Problems.svelte";
+  import { Task } from "../task.svelte.ts";
+  import { t, words, type Key } from "../words.svelte.ts";
+
+  const PAGE = 50;
+  const task = new Task();
+  let list = $state.raw<Event[]>([]);
+  let isAll = $state(false);
+
+  async function more() {
+    const query = list.length ? { before: String(list.at(-1)!.id) } : undefined;
+    const done = await task.run(() => call("GET /journal", { query }));
+    if (!done) return;
+    list = [...list, ...done.value];
+    isAll = done.value.length < PAGE;
+  }
+  void more();
+
+  const valuesOf = ({ values }: Event) => (values?.protocol ? { ...values, protocol: fleet.protocol(values.protocol)?.title ?? values.protocol } : values);
+</script>
+
+<Page title={t("journal.title")} back={{ label: t("settings.title"), href: "/settings" }} isNarrow>
+  <Problems list={task.problems} />
+  <div class="block flush">
+    <ul class="rows">
+      {#each list as event (event.id)}<li class="row"><span class="row-main">{t(`journal.events.${event.code}` as Key, valuesOf(event))}</span><time class="row-note">{words.moment(event.at)}</time></li>{/each}
+    </ul>
+  </div>
+  {#if !isAll && list.length}<div class="actions"><button class="button secondary" type="button" disabled={task.busy} onclick={more}>{t("journal.more")}</button></div>{/if}
+</Page>

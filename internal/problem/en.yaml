@@ -1,0 +1,119 @@
+# What people read, by code. Words in braces are replaced with values.
+file-missing: 'There is no {path}. "hopium init" makes one.'
+file-empty: The file is empty.
+file-syntax: This is not YAML, {detail}.
+file-anchor: Anchors, aliases and << are not allowed, Hopium could not edit such a file safely.
+file-twice: '"{field}" is written twice, the first one is in line {line}.'
+file-not-fields: A list of fields is expected here.
+field-unknown: 'There is no field "{field}" here. Known: {known}.'
+field-not-text: A text is expected here.
+field-not-number: A number from {low} to {high} is expected here.
+field-not-flag: Write true or false here.
+field-not-date: A date like 2027-03-01 is expected here.
+field-not-list: 'A list is expected here, for example [first, second].'
+not-built-yet: 'This version has no {what} yet. Remove it for now, nothing was applied.'
+version-unknown: The format has version {version}, this program knows {known}.
+id-wrong: '"{id}" can not be an id. Use small Latin letters, digits and hyphens, at most 40.'
+id-used-before: 'The id "{id}" belonged to a removed profile. Take another one, or its old keys would work again.'
+number-taken: Number {number} already belongs to "{id}". Remove this line, Hopium writes a free one.
+node-address: '{node}: address has to be an IP address or a name.'
+node-ssh: '{node}: ssh has to look like root@203.0.113.10:22.'
+node-host-key: '{node}: host_key has to look like SHA256:... Remove it to confirm the key again.'
+entry-incomplete: '{entry}: an entry needs a protocol and a port.'
+entry-protocol: '{entry}: there is no protocol "{protocol}". Known: {known}.'
+entry-field: '{entry}: {protocol} has no field "{field}". Known: {known}.'
+entry-field-missing: '{entry}: {protocol} needs the field "{field}": {hint}.'
+entry-field-wrong: '{entry}: {field} is wrong: {hint}.'
+entry-port-taken: '{entry}: port {port}/{network} already belongs to "{other}".'
+route-empty: '{route}: a route needs at least one place with a node.'
+route-node: '{route}: there is no node "{id}".'
+unknown-route: '{who}: there is no route "{id}".'
+route-twice: '{who}: the route "{id}" stands here twice.'
+profile-group: '{profile}: there is no group "{id}".'
+profile-routes: '{profile}: a profile needs a group or routes of its own.'
+secret-missing: 'There is no {path}. "hopium init" makes it once. If it is lost, take it from a backup, otherwise everybody needs a new link.'
+secret-open: '{path} is a secret. Only you may read it: chmod 600.'
+secret-damaged: '{path} is damaged.'
+module-broken: 'The protocol {module} is broken: {detail}.'
+ssh-unreachable: '{node}: no SSH at {address}, {detail}. Is the address right, is the server on?'
+ssh-refused: "{node}: the server does not know the key of Hopium. Run this on it as {user}: mkdir -p ~/.ssh && echo '{key}' >> ~/.ssh/authorized_keys"
+ssh-lost: '{node}: the SSH connection was lost, {detail}. Look at the state of the node before the next try: "hopium status".'
+ssh-no-root: '{node}: this user can not become root without a password. Use root or allow sudo without a password.'
+node-command: '{node}: a command failed: {detail}'
+host-key-new: '{node}: the server is not known yet, its key is {key}. Compare it with "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub" on the server and confirm: "hopium trust".'
+host-key-changed: '{node}: the server shows another key, {key} instead of {known}. Either it was installed again or somebody stands in between. If you know why, remove host_key from the file and confirm the new one: "hopium trust".'
+gate-not-built: 'This build has no gate for {arch}. Make one with ./build.sh.'
+arch-unknown: 'There is no Xray for the processor {arch}. x86_64 and aarch64 work.'
+xray-download: 'Xray did not come from {url}, {detail}. You can put this file at {path} yourself.'
+site-silent: 'The site {site} does not answer the node, {detail}. Choose another one.'
+site-old-tls: 'The site {site} has no TLS 1.3. Choose another one.'
+site-long: 'The certificate of {site} is too long, {size} bytes, and REALITY can do {limit}. Choose another site.'
+node-no-systemd: '{node}: {os} has no systemd, Hopium can not work there.'
+port-taken: '{node}: port {port}/{network} belongs to {program}. Hopium does not touch other programs, choose another port.'
+node-busy: '{node}: somebody else is applying changes right now.'
+node-changed: '{node}: {path} has changed since the plan was made. Nothing was done, make a new plan.'
+config-refused: '{node}: the new settings were refused before anything was touched: {detail}'
+apply-returned: '{node}: it did not start, so everything is as it was before. {detail}'
+apply-unclear: '{node}: it is not clear how it ended, look at "hopium status". {detail}'
+file-changed: Somebody else has changed {path} in the meantime. Nothing was written, try again.
+folder-busy: 'Another hopium is working in {path}.'
+confirm-needed: 'Somebody has to say yes here. In a script add --yes.'
+target-unknown: 'There is no {kind} "{name}". Known: {known}.'
+target-several: 'Several are called "{name}". Take one by its id: {ids}.'
+no-nodes: 'There are no servers yet. Add one: "hopium add server NAME ADDRESS".'
+no-site: 'None of the usual sites fits this server. Choose one yourself: --site www.example.com.'
+group-needed: 'There are several groups, say which one: --group NAME.'
+until-wrong: '"{text}" is not a date like 2027-03-01.'
+server-needed: 'Without {node} the file makes no sense, change this first.'
+access-waits: 'On {node} nothing has changed, keys that worked still work there. "hopium apply" will bring the change later.'
+access-needs-restart: '{node}: other changes have to be applied first.'
+node-has-hopium: '{node}: another Hopium works on this server, for it the server is "{id}". Remove it there first.'
+plan-old: '{node}: something has changed since you have looked at the plan. Look at the new one.'
+bbr-missing: '{node}: this system has no BBR.'
+phone-unknown: 'There is no phone {phone}, the last one is {last}.'
+
+# Details of a plan. They follow the name of what changes.
+plan-install: Xray {version} and the gate as services
+plan-remove: its services, files and user
+plan-version: another version
+plan-service: another service file
+plan-stopped: 'it does not run, start it'
+plan-settings: of entries or routes
+plan-keys: of profiles
+plan-port: 'it was on port {port}, links change'
+plan-entry-keys: 'new keys, links change'
+plan-entry-settings: 'it was {settings}, links change'
+plan-profile-keys: 'new keys, the old link stops working'
+plan-routes: 'routes: {routes}'
+plan-until: until {date}
+plan-no-end: no end date
+plan-name: it was called {name}
+
+# What only the owner can change on a server.
+advice-udp: Port {port}/udp can not be checked from here. If a phone does not connect, open it in the firewall of the server and in the control panel of the hoster.
+advice-port: Port {port} does not answer from here. Open {port}/tcp in the firewall of the server and in the control panel of the hoster.
+advice-firewall: The firewall of the server, {firewall}, does not let {ports} through.
+advice-name: 'Your network does not let the name {site} through to this server, so {protocol} on port {port} will not work from here. Take another site for it, links change with it. Less famous ones work more often, for example {sites}.'
+advice-bbr: BBR is off, with it far servers are faster.
+advice-clock: The clock of the server is wrong by {seconds} seconds, end dates will be too.
+advice-system: Hopium was not tested on {os}. It may work.
+
+# From the panel.
+address-foreign: 'The panel does not answer at this address.'
+origin-foreign: 'The request came from a page of another site.'
+not-found: 'There is nothing here.'
+request-wrong: 'The page and the panel do not understand each other, {detail}. Load the page again.'
+went-wrong: 'Something went wrong: {detail}.'
+login-needed: Log in first.
+login-wrong: The password or the code does not fit.
+too-many-tries: 'Too many tries, wait {seconds} seconds.'
+first-code-wrong: The code from the terminal does not fit.
+code-wrong: 'The code does not fit. Codes depend on the time, check the clock of the phone.'
+password-short: 'A password needs at least {least} characters.'
+owner-exists: This panel already has an owner.
+no-owner: This panel has no owner yet.
+app-connected: An app with codes is connected already.
+panel-restarted: 'The panel was stopped in the middle of the work. Try again.'
+database-newer: 'The database belongs to a newer Hopium, version {version} instead of {known}. Take that one.'
+listen-taken: 'Something else listens at {address}, maybe another Hopium. Take another port: --listen localhost:8738, or $HOPIUM_LISTEN.'
+panel-silent: 'The panel does not answer at {address}. Look at what it says: {command}.'

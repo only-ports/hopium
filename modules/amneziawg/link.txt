@@ -1,0 +1,31 @@
+{{- $size := number .Entry.noise 0 16 32 -}}
+[Interface]
+PrivateKey = {{.Profile.phone.private}}
+Address = {{.Address}}/32
+DNS = {{.Fields.dns}}
+MTU = {{.Fields.mtu}}
+Jc = {{number .Entry.noise 1 4 8}}
+Jmin = {{number .Entry.noise 2 64 128}}
+Jmax = {{number .Entry.noise 3 600 855}}
+S1 = {{$size}}
+S2 = {{$size}}
+S3 = {{$size}}
+S4 = {{$size}}
+H1 = 1
+H2 = 2
+H3 = 3
+H4 = 4
+HeaderProtectionKey = {{.Entry.header.private}}
+RandomTrailers = on
+ContentPaddingAddition = 0-64
+RekeyAfterTime = 100-140
+RekeyTimeout = 4-7
+RejectAfterTime = 180-240
+KeepaliveTimeout = 10-20
+
+[Peer]
+PublicKey = {{.Entry.server.public}}
+PresharedKey = {{.Profile.shared.private}}
+Endpoint = {{.Host}}:{{.Port}}
+AllowedIPs = 0.0.0.0/0, ::/0
+PersistentKeepalive = 20-30

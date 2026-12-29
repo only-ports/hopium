@@ -1,0 +1,5 @@
+{
+  "protocol": "placebo",
+  "name": {{json .Fields.server_name}},
+  "certificate_key": {{json .Entry.certificate.private}}
+}

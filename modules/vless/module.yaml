@@ -1,0 +1,20 @@
+version: 1
+title: VLESS
+about: VLESS with REALITY and Vision. It stands behind the site of somebody else and needs no domain.
+runs: xray
+network: tcp
+port: 443
+apps: [v2rayNG, Happ, Hiddify, v2RayTun]
+fields:
+  site:
+    type: site
+    hint: a foreign site with TLS 1.3 that strangers are passed on to, for example www.example.com
+  fingerprint:
+    type: choice
+    options: [chrome, firefox, safari, ios, android, edge, random]
+    default: chrome
+    advanced: true
+    hint: the browser that apps look like
+keys:
+  entry: {reality: x25519, short_id: hex}
+  profile: {id: uuid}

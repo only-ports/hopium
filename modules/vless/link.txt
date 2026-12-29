@@ -1,0 +1,1 @@
+vless://{{.Profile.id}}@{{.Host}}:{{.Port}}?encryption=none&flow=xtls-rprx-vision&security=reality&type=tcp&fp={{query .Fields.fingerprint}}&sni={{query .Fields.site}}&pbk={{.Entry.reality.public}}&sid={{.Entry.short_id}}#{{path .Title}}

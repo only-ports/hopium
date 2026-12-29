@@ -1,0 +1,47 @@
+{
+  "account": {
+    "": "19468c8f-0272-4f28-ba8f-c583a369cf3b"
+  },
+  "address": {
+    "": "10.0.4.17"
+  },
+  "address last": {
+    "": "10.255.255.253"
+  },
+  "address phone 2": {
+    "": "10.0.4.21"
+  },
+  "address revision 2": {
+    "": "10.0.4.16"
+  },
+  "entry hex": {
+    "": "02d57193ffbbd981"
+  },
+  "entry p256": {
+    "pin": "_foJ0Rx4z4ItcLltW2XP6Cvw4rYU7QXUH9cxQNy-8A8",
+    "private": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgeLCU/vVZGBj3OVLK71qnaZ5m/BUAP7gyLzNO2A6Ls62hRANCAARPrcUp83y1ybRBXC8dhoiutEDcWpKrVk1Fxe4a2ZqSxWq5+dAHCA9leqBuYasa96+vfi1nu2v3kzQIl4Mpfptn"
+  },
+  "entry revision 2 hex": {
+    "": "6d885d176719d628"
+  },
+  "entry x25519": {
+    "private": "8OD9OhOkJ0BSOyzjbnWMbtxDMQRlLHupcV7CMQju5XM",
+    "public": "vhy0WzILcXkoOyLAnM8lC7A4y9VuMIQJbFRyARr2yHA"
+  },
+  "profile another route uuid": {
+    "": "66d1ef65-5f9f-49be-8832-803c16a2cdfd"
+  },
+  "profile phone 2 wireguard": {
+    "private": "ePQ4ypN+i/UOpNgiE3+euHMUKMSKDdfrNf2NZ6+F6EQ=",
+    "public": "GToKC+VtSzSVchvSq9gPYTyfQWJHHRtVepxFkbs2kh0="
+  },
+  "profile revision 2 uuid": {
+    "": "6a2dd8e8-14f7-46e3-b273-cdd25356bbdb"
+  },
+  "profile secret": {
+    "": "vvDQAHdLKwxqE2h9jA46j0FBnd033YdUzK6fiwfstm0"
+  },
+  "profile uuid": {
+    "": "57934091-5b7c-4c43-82b9-70545ab9239d"
+  }
+}

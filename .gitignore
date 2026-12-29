@@ -1,0 +1,8 @@
+/build/
+/hopium
+.DS_Store
+/internal/programs/dist/*
+!/internal/programs/dist/.keep
+/web/node_modules/
+/web/dist/*
+!/web/dist/.keep

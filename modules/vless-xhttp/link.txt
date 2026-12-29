@@ -1,0 +1,3 @@
+{{- /* Without this apps open a connection for every stream. */ -}}
+{{- $extra := printf `{"xmux":{"maxConnections":%s,"hMaxRequestTimes":"600-900","hMaxReusableSecs":"1800-3000"}}` .Fields.connections -}}
+vless://{{.Profile.id}}@{{.Host}}:{{.Port}}?encryption=none&security=reality&type=xhttp&path=%2F&mode=auto&extra={{query $extra}}&fp={{query .Fields.fingerprint}}&sni={{query .Fields.site}}&pbk={{.Entry.reality.public}}&sid={{.Entry.short_id}}#{{path .Title}}

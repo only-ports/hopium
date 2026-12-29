@@ -1,0 +1,101 @@
+# Everything that can stand in hopium.yaml. The short start is made by "hopium init".
+#
+# The key of an object is its id. Keys and links are made from it, so it never changes.
+# The name is only a label: change it as often as you like.
+version: 1
+
+nodes:
+  warsaw-4f2k:
+    name: Warsaw
+    note: paid until March
+    address: 203.0.113.10
+    ssh: root@203.0.113.10:22 # root and port 22 by default
+    host_key: SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU # confirmed at the first visit
+    entries:
+      vless-xhttp-8c1m:
+        protocol: vless-xhttp # what a new server gets
+        port: 443
+        site: www.example.com # somebody else's site the entry stands behind
+        fingerprint: chrome
+        connections: 2 # how many an app keeps
+        xray: # settings of Xray that have no field of their own
+          streamSettings:
+            sockopt:
+              tcpKeepAliveIdle: 60
+      placebo-2d9x:
+        name: Spare port
+        protocol: placebo
+        port: 8443
+      amneziawg-7q4c:
+        protocol: amneziawg
+        port: 443 # over UDP, so it does not meet the one above
+        dns: 1.1.1.1
+        mtu: 1280
+    exits:
+      office-5r7t:
+        type: socks
+        address: 127.0.0.1:1080
+
+  paris-9k3w:
+    name: Paris
+    address: 203.0.113.20
+    entries:
+      vless-6h2p:
+        protocol: vless
+        port: 443
+        site: www.example.org
+        off: true # keys and settings stay
+
+filters:
+  video-1b8n:
+    name: Video
+    sites: [example.net, "full:www.example.com"]
+    addresses: [198.51.100.0/24]
+  ads-7m4q:
+    name: Advertising
+    file: ads.txt
+
+rule_sets:
+  usual-3v6c:
+    name: Usual
+    rules:
+      - filter: ads-7m4q
+        block: true
+      - filter: video-1b8n
+        leave: warsaw-4f2k
+
+routes:
+  home-2x5j:
+    name: Home
+    places: [warsaw-4f2k]
+  far-8w1z:
+    name: Far
+    places: # one or several nodes at each, the first that works
+      - warsaw-4f2k
+      - [paris-9k3w]
+    rules: [usual-3v6c]
+    exit: office-5r7t
+
+groups:
+  family-4t9d:
+    name: Family
+    routes: [home-2x5j]
+
+profiles:
+  anna-7k3f:
+    name: Anna
+    group: family-4t9d
+    until: 2027-03-01 # the last day
+    number: 1 # written by hopium, stays the same
+    phones_given: [1] # written by hopium: phones that have got their own key of AmneziaWG
+  router-5c2s:
+    name: Router
+    routes: [home-2x5j] # instead of those of a group
+    traffic: 100 GB
+    off: true
+    revision: 3 # of the keys, written by "hopium replace-keys"
+    number: 2
+
+# Ids are never given out twice.
+removed:
+  guest-6y8b: {revision: 1, number: 3, date: 2026-12-29}

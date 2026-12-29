@@ -1,0 +1,24 @@
+version: 1
+title: AmneziaWG
+about: WireGuard with noise around it, a VPN over UDP. It is a spare way in where a network cuts what goes over TCP.
+runs: gate
+network: udp
+port: 443
+phones: 3
+apps: [AmneziaVPN, AmneziaWG]
+fields:
+  dns:
+    type: choice
+    options: [1.1.1.1, 8.8.8.8, 9.9.9.9]
+    default: 1.1.1.1
+    advanced: true
+    hint: who tells phones the addresses of sites
+  mtu:
+    type: choice
+    options: ["1280", "1340", "1400"]
+    default: "1280"
+    advanced: true
+    hint: the longest packet inside, a longer one is a bit faster but does not fit into every network
+keys:
+  entry: {server: wireguard, header: wireguard, noise: hex}
+  profile: {phone: wireguard, shared: wireguard}

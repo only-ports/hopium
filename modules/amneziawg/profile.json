@@ -1,0 +1,5 @@
+{
+  "public_key": {{json .Profile.phone.public}},
+  "shared_key": {{json .Profile.shared.private}},
+  "address": {{json .Address}}
+}

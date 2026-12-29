@@ -1,0 +1,231 @@
+// Package app is what can be done with a fleet, from the terminal and from the browser.
+package app
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/only-ports/hopium/internal/fleet"
+	"github.com/only-ports/hopium/internal/keys"
+	"github.com/only-ports/hopium/internal/module"
+	"github.com/only-ports/hopium/internal/node"
+	"github.com/only-ports/hopium/internal/problem"
+	"github.com/only-ports/hopium/internal/programs"
+	"github.com/only-ports/hopium/internal/remote"
+	"github.com/only-ports/hopium/modules"
+)
+
+// App works in a folder with hopium.yaml and the secrets next to it.
+type App struct {
+	Dir   string
+	Cache string // for downloads
+	In    *bufio.Reader
+	Out   io.Writer
+	Ask   bool // somebody can answer
+	Yes   bool // the answer to every question
+	Mute  bool // nobody reads Out, so no links are printed and no key of a phone counts as handed out
+	Now   func() time.Time
+
+	// Connect opens a connection to a node. Tests put their own here.
+	Connect func(ctx context.Context, n *fleet.Node) (remote.Machine, error)
+	// Programs returns Xray and the gate for a processor.
+	Programs func(ctx context.Context, arch string) (xray, gate []byte, err error)
+	// Dial connects from here, to see whether a node can be reached.
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
+
+	Wait time.Duration     // for another command that works in this folder
+	Step func(name string) // is told what is being done: connect, programs or apply
+
+	mods module.Set
+	seed keys.Seed
+	key  remote.Key
+}
+
+const (
+	fileName   = "hopium.yaml"
+	secretsDir = "secrets"
+	seedName   = "seed"
+	keyName    = "ssh_key"
+)
+
+func (a *App) path() string              { return filepath.Join(a.Dir, fileName) }
+func (a *App) secret(name string) string { return filepath.Join(a.Dir, secretsDir, name) }
+
+func (a *App) say(format string, args ...any) { fmt.Fprintf(a.Out, format+"\n", args...) }
+
+func (a *App) step(name string) {
+	if a.Step != nil {
+		a.Step(name)
+	}
+}
+
+// load reads the secrets and the protocols.
+func (a *App) load() (err error) {
+	if _, err := os.Stat(a.path()); err != nil {
+		return problem.New("file-missing", "path", a.path())
+	}
+	if a.mods, err = module.Load(modules.FS); err != nil {
+		return err
+	}
+	if a.seed, err = keys.ReadSeed(a.secret(seedName)); err != nil {
+		return err
+	}
+	if a.key, err = remote.ReadKey(a.secret(keyName)); err != nil {
+		return err
+	}
+	if a.Connect == nil {
+		a.Connect = func(ctx context.Context, n *fleet.Node) (remote.Machine, error) {
+			return remote.Connect(ctx, n.Title(), n.SSH, a.key, n.HostKey)
+		}
+	}
+	if a.Programs == nil {
+		a.Programs = func(ctx context.Context, arch string) (xray, gate []byte, err error) {
+			if gate, err = programs.Gate(arch); err != nil {
+				return nil, nil, err
+			}
+			xray, err = programs.Xray(ctx, a.Cache, arch)
+			return xray, gate, err
+		}
+	}
+	if a.Dial == nil {
+		a.Dial = (&net.Dialer{}).DialContext
+	}
+	return nil
+}
+
+// open is load for a command that changes something. Only one at a time works in a folder.
+func (a *App) open() (done func(), err error) {
+	if err := a.load(); err != nil {
+		return nil, err
+	}
+	lock, err := os.OpenFile(a.secret(".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for end := time.Now().Add(a.Wait); syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil; time.Sleep(100 * time.Millisecond) {
+		if !time.Now().Before(end) {
+			lock.Close()
+			return nil, problem.New("folder-busy", "path", a.Dir)
+		}
+	}
+	return func() { lock.Close() }, nil
+}
+
+// edit opens hopium.yaml for changes and checks it as a whole.
+func (a *App) edit() (*fleet.Editor, *fleet.Fleet, error) {
+	e, err := fleet.Edit(a.path())
+	if err != nil {
+		return nil, nil, err
+	}
+	f, err := a.result(e)
+	return e, f, err
+}
+
+func (a *App) result(e *fleet.Editor) (*fleet.Fleet, error) {
+	f, _, err := e.Result()
+	if err != nil {
+		return nil, err
+	}
+	return f, a.mods.Check(f)
+}
+
+// save writes the changes if the file still makes sense with them.
+func (a *App) save(e *fleet.Editor) (*fleet.Fleet, error) {
+	if _, err := a.result(e); err != nil {
+		return nil, err
+	}
+	return e.Save()
+}
+
+// confirm asks a question that is answered with yes or no.
+func (a *App) confirm(question string) error {
+	if a.Yes {
+		return nil
+	}
+	if !a.Ask {
+		return problem.New("confirm-needed")
+	}
+	fmt.Fprint(a.Out, question+" [y/N] ")
+	answer, _ := a.In.ReadString('\n')
+	switch strings.ToLower(strings.TrimSpace(answer)) {
+	case "y", "yes":
+		return nil
+	}
+	return ErrNo
+}
+
+// ErrNo means that the answer to a question was no.
+var ErrNo = errors.New("nothing was changed")
+
+// target finds an object by its id or its name.
+func target[T any](list []T, kind, wanted string, object func(T) fleet.Object) (T, error) {
+	var found []T
+	for _, x := range list {
+		o := object(x)
+		if o.ID == wanted {
+			return x, nil
+		}
+		if strings.EqualFold(o.Name, wanted) {
+			found = append(found, x)
+		}
+	}
+	var none T
+	switch len(found) {
+	case 1:
+		return found[0], nil
+	case 0:
+		var known []string
+		for _, x := range list {
+			known = append(known, object(x).Title())
+		}
+		if len(known) == 0 {
+			known = []string{"nothing yet"}
+		}
+		return none, problem.New("target-unknown", "kind", kind, "name", wanted, "known", strings.Join(known, ", "))
+	}
+	var ids []string
+	for _, x := range found {
+		ids = append(ids, object(x).ID)
+	}
+	return none, problem.New("target-several", "name", wanted, "ids", strings.Join(ids, ", "))
+}
+
+func nodeObject(n *fleet.Node) fleet.Object       { return n.Object }
+func entryObject(e *fleet.Entry) fleet.Object     { return e.Object }
+func groupObject(g *fleet.Group) fleet.Object     { return g.Object }
+func profileObject(p *fleet.Profile) fleet.Object { return p.Object }
+
+// plan compares a node with a description. The data is what the fleet was read from.
+func (a *App) plan(ctx context.Context, m remote.Machine, f *fleet.Fleet, data []byte, n *fleet.Node) (*node.Plan, *node.Config, *node.State, error) {
+	s, err := node.Look(ctx, m)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	p, c, err := a.planFor(ctx, s, f, data, n)
+	return p, c, s, err
+}
+
+func (a *App) planFor(ctx context.Context, s *node.State, f *fleet.Fleet, data []byte, n *fleet.Node) (*node.Plan, *node.Config, error) {
+	c, err := node.Render(f, a.mods, a.seed, n)
+	if err != nil {
+		return nil, nil, err
+	}
+	w := node.Wanted{Config: c, Description: data}
+	if !c.Empty {
+		a.step("programs")
+		if w.Xray, w.Gate, err = a.Programs(ctx, s.Arch); err != nil {
+			return nil, nil, err
+		}
+	}
+	p, err := node.Make(n, s, w)
+	return p, c, err
+}
