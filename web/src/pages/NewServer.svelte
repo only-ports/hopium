@@ -18,8 +18,6 @@
 
   /** Ticked for a new server: they look different to a network, so when one is blocked the other may stay. */
   const usual = ["vless-xhttp", "amneziawg"];
-  /** Its app is not out yet. It can be added later. */
-  const hidden = ["placebo"];
   const print = "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub";
 
   const isFirst = !fleet.servers.length;
@@ -97,7 +95,7 @@
     [offer, trying, trouble, step] = [found, undefined, [], 3];
     const taken: Record<string, number[]> = { tcp: [], udp: [] };
     const known = fleet.state?.protocols ?? [];
-    const order = [...usual, ...known.map((p) => p.id).filter((id) => !usual.includes(id) && !hidden.includes(id))];
+    const order = [...usual, ...known.map((p) => p.id).filter((id) => !usual.includes(id))];
     choices = order.flatMap((id) => {
       const protocol = known.find((p) => p.id === id);
       if (!protocol) return [];

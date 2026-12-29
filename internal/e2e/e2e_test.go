@@ -9,6 +9,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +31,7 @@ import (
 
 	"github.com/only-ports/hopium/internal/app"
 	"github.com/only-ports/hopium/internal/fleet"
+	"github.com/only-ports/hopium/internal/gate"
 	"github.com/only-ports/hopium/internal/phonetest"
 	"github.com/only-ports/hopium/internal/problem"
 	"github.com/only-ports/hopium/internal/remote"
@@ -169,8 +171,8 @@ func (w *world) serve() {
 	}()
 }
 
-// phone turns a tunnel on with the file somebody gets.
-func (w *world) phone(name string, number int) dialer {
+// file returns what a phone gets for AmneziaWG.
+func (w *world) file(name string, number int) string {
 	w.Helper()
 	folder := w.TempDir()
 	w.ok(w.app.Link(name, app.Show{Folder: folder}))
@@ -180,7 +182,13 @@ func (w *world) phone(name string, number int) dialer {
 	}
 	data, err := os.ReadFile(files[0])
 	w.ok(err)
-	p, err := phonetest.Connect(string(data))
+	return string(data)
+}
+
+// phone turns a tunnel on with the file somebody gets.
+func (w *world) phone(name string, number int) dialer {
+	w.Helper()
+	p, err := phonetest.Connect(w.file(name, number))
 	w.ok(err)
 	w.Cleanup(p.Close)
 	return p.DialContext
@@ -591,6 +599,63 @@ func TestHopium(t *testing.T) {
 		w.run("systemctl stop thief")
 		w.dropEntry("9444")
 	})
+
+	t.Run("a phone learns about changes by itself", func(t *testing.T) {
+		w.ok(a.AddEntry(ctx, app.NewEntry{Server: "Warsaw", Protocol: "placebo", Port: 9445}))
+		w.ok(a.Apply(ctx, ""))
+		w.said()
+		l, err := placebo.ParseLink(links["placebo"])
+		w.ok(err)
+		file, d := w.file("Anna", 2), w.phone("Anna", 2)
+		secret, err := base64.StdEncoding.DecodeString(regexp.MustCompile(`PresharedKey = (\S+)`).FindStringSubmatch(file)[1])
+		w.ok(err)
+		for name, x := range map[string]struct {
+			dialer
+			secret []byte
+			path   string
+		}{"placebo": {w.open(links["placebo"]), l.Key[:], "/list?phone=2"}, "amneziawg": {d, secret, "/list"}} {
+			text := x.list(ctx, t, x.path, gate.Proof(x.secret))
+			for what, want := range map[string]string{"VLESS": links["vless"], "XHTTP": links["xhttp"], "Placebo": links["placebo"], "the new entry": ":9445?", "the file": strings.TrimSpace(file)} {
+				if !strings.Contains(text, want) {
+					t.Errorf("%s: the list has no %s", name, what)
+				}
+			}
+			if got := x.list(ctx, t, x.path, gate.Proof(nil)); got != "" {
+				t.Errorf("%s: a stranger behind the connection gets a list", name)
+			}
+		}
+		w.dropEntry("9445")
+		w.ok(a.Apply(ctx, ""))
+		w.said()
+		if text := dialer(w.open(links["placebo"])).list(ctx, t, "/list", gate.Proof(l.Key[:])); text == "" || strings.Contains(text, ":9445?") || strings.Contains(text, "PrivateKey") {
+			t.Error("the list after an entry is gone")
+		}
+	})
+}
+
+// list asks the gate for the servers of a profile and returns the links in the answer, or nothing.
+func (d dialer) list(ctx context.Context, t *testing.T, path, proof string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	c := http.Client{Transport: &http.Transport{DialContext: d, DisableKeepAlives: true}}
+	r, _ := http.NewRequestWithContext(ctx, "GET", "http://192.0.0.8"+path, nil)
+	r.Header.Set("Authorization", "Bearer "+proof)
+	resp, err := c.Do(r)
+	if err != nil {
+		t.Error(err)
+		return ""
+	}
+	defer resp.Body.Close()
+	var a gate.Answer
+	if json.NewDecoder(resp.Body).Decode(&a) != nil {
+		return ""
+	}
+	var out []string
+	for _, s := range a.Servers {
+		out = append(out, s.Text)
+	}
+	return strings.Join(out, "\n")
 }
 
 // dropEntry removes the entry with this port by hand.

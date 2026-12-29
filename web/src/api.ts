@@ -61,7 +61,7 @@ export interface Entry {
 
 export interface Change {
   action: "+" | "-" | "~";
-  kind: "program" | "settings" | "keys" | "entry" | "route" | "profile";
+  kind: "program" | "settings" | "keys" | "lists" | "entry" | "route" | "profile";
   name: string;
   port: number;
   details: Problem[];
@@ -139,6 +139,7 @@ export interface Protocol {
   phones: number;
   apps: string[];
   fields: Record<string, Field>;
+  tellsList: boolean;
 }
 
 export interface State {

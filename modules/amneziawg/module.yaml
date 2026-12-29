@@ -5,7 +5,7 @@ runs: gate
 network: udp
 port: 443
 phones: 3
-apps: [AmneziaVPN, AmneziaWG]
+apps: [AmneziaVPN, AmneziaWG, Placebo]
 fields:
   dns:
     type: choice

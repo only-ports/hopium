@@ -48,7 +48,7 @@ type Plan struct {
 // Change is a line of a plan.
 type Change struct {
 	Action  Action
-	Kind    string // program, settings, keys, entry, route or profile
+	Kind    string // program, settings, keys, lists, entry, route or profile
 	Name    string
 	Port    int              // of an entry
 	Details []*problem.Error // what exactly, codes like those of problems
@@ -83,6 +83,9 @@ const (
 
 // Empty tells that there is nothing to do.
 func (p *Plan) Empty() bool { return len(p.Changes) == 0 }
+
+// OnlyLists tells that phones will learn about other servers and nothing else happens.
+func (p *Plan) OnlyLists() bool { return len(p.Changes) == 1 && p.Changes[0].Kind == "lists" }
 
 // Make compares a node with what it should be.
 func Make(n *fleet.Node, s *State, w Wanted) (*Plan, error) {
@@ -143,7 +146,7 @@ func Make(n *fleet.Node, s *State, w Wanted) (*Plan, error) {
 		if len(p.Restart) > 0 {
 			p.Cut = len(was.Profiles)
 		}
-		p.Changes = append(p.Changes, quiet(p, fresh, s)...)
+		p.Changes = append(p.Changes, quiet(p, fresh, s, &list)...)
 	}
 	p.ID = p.hash()
 	return p, nil
@@ -163,7 +166,7 @@ func unit(name string) []byte {
 }
 
 // quiet names changes that no list shows.
-func quiet(p *Plan, fresh map[string]bool, s *State) []Change {
+func quiet(p *Plan, fresh map[string]bool, s *State, now *List) []Change {
 	var out []Change
 	for _, x := range []struct{ name, path, unit string }{{"Xray", xrayBinary, xrayUnit}, {"gate", gateBinary, gateUnit}} {
 		switch {
@@ -181,6 +184,8 @@ func quiet(p *Plan, fresh map[string]bool, s *State) []Change {
 	switch {
 	case len(p.Restart) > 0:
 		out = append(out, Change{Alter, "settings", "", 0, about("plan-settings")})
+	case fresh[gateConfig] && !fresh[xrayConfig] && s.List.Lists != now.Lists:
+		out = append(out, Change{Alter, "lists", "", 0, about("plan-lists")})
 	case fresh[xrayConfig] || fresh[gateConfig]:
 		out = append(out, Change{Alter, "keys", "", 0, about("plan-keys")})
 	}

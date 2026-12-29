@@ -63,7 +63,8 @@ var stores = func() map[string][]api.Store {
 		{System: "android", App: "v2rayNG", URL: "https://github.com/2dust/v2rayNG/releases/latest"},
 		{System: "iphone", App: "Happ", URL: "https://apps.apple.com/app/id6504287215"},
 	}
-	return map[string][]api.Store{"vless": vless, "vless-xhttp": vless, "amneziawg": {
+	// Placebo is not in the stores yet, people pass its file on by hand.
+	return map[string][]api.Store{"placebo": {{System: "android", App: "Placebo"}}, "vless": vless, "vless-xhttp": vless, "amneziawg": {
 		{System: "android", App: "AmneziaWG", URL: "https://play.google.com/store/apps/details?id=org.amnezia.awg"},
 		{System: "iphone", App: "AmneziaWG", URL: "https://apps.apple.com/app/id6478942365"},
 	}}
@@ -86,8 +87,10 @@ func (p *Panel) links(r *request, _ api.None) ([]api.Link, error) {
 			}
 		}
 		for _, x := range stores[l.Protocol] {
-			if x.QR, err = picture(x.URL); err != nil {
-				return nil, err
+			if x.URL != "" {
+				if x.QR, err = picture(x.URL); err != nil {
+					return nil, err
+				}
 			}
 			l.Stores = append(l.Stores, x)
 		}

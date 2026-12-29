@@ -75,6 +75,7 @@ type site struct {
 	fleet *fleet.Fleet
 	entry *module.Entry
 	gate  *amneziaServer
+	lists *lists
 }
 
 func newSite(t testing.TB) *site {
@@ -94,7 +95,7 @@ profiles:
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &site{TB: t, air: &phonetest.Air{}, fleet: f}
+	s := &site{TB: t, air: &phonetest.Air{}, fleet: f, lists: newLists(gateconfig.Config{})}
 	if s.entry, err = mods.Bind(keys.Seed{7}, f.Nodes[0], f.Nodes[0].Entries[0]); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +103,7 @@ profiles:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.gate, err = newAmneziaBy(s.air.Bind(home), gateconfig.Entry{ID: "a", Port: 443, Settings: settings}, xrayStand(t)); err != nil {
+	if s.gate, err = newAmneziaBy(s.air.Bind(home), gateconfig.Entry{ID: "a", Port: 443, Settings: settings}, xrayStand(t), s.lists); err != nil {
 		t.Fatal(err)
 	}
 	return s
@@ -304,7 +305,7 @@ func TestAmneziaWGConfig(t *testing.T) {
 		var broken map[string]any
 		_ = json.Unmarshal(data, &broken)
 		change(broken)
-		if _, err := newAmneziaWG(gateconfig.Entry{ID: "a", Port: 443, Settings: broken}, ""); err == nil {
+		if _, err := newAmneziaWG(gateconfig.Entry{ID: "a", Port: 443, Settings: broken}, "", nil); err == nil {
 			t.Errorf("a wrong %s was taken", name)
 		}
 	}
@@ -333,7 +334,7 @@ func TestCheckOnBusyPort(t *testing.T) {
 	defer busy.Close()
 	port := busy.LocalAddr().(*net.UDPAddr).Port
 	for range 200 {
-		one, err := newAmneziaWG(gateconfig.Entry{ID: "a", Port: port, Settings: settings}, "")
+		one, err := newAmneziaWG(gateconfig.Entry{ID: "a", Port: port, Settings: settings}, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -174,13 +174,18 @@ func (a *App) access(ctx context.Context, e *fleet.Editor, f *fleet.Fleet, id st
 		where = nodesOf(f, p)
 	}
 	var failed []error
+	var silent []string
 	for _, n := range f.Nodes {
 		if !where[n.ID] && !before[n.ID] {
 			continue
 		}
 		if err := a.accessAt(ctx, f, n, data, id); err != nil {
 			failed = append(failed, err, problem.New("access-waits", "node", n.Title()))
+			silent = append(silent, n.ID)
 		}
+	}
+	if len(f.Nodes) > 1 {
+		a.spread(ctx, silent...)
 	}
 	return errors.Join(failed...)
 }
@@ -219,7 +224,7 @@ func (a *App) accessAt(ctx context.Context, wanted *fleet.Fleet, n *fleet.Node, 
 		return problem.New("access-needs-restart", "node", n.Title())
 	}
 	if !p.Empty() {
-		if err := node.Apply(ctx, m, p); err != nil {
+		if err := a.put(ctx, &visit{node: there, machine: m, plan: p, data: data}); err != nil {
 			return err
 		}
 	}

@@ -40,7 +40,8 @@ everybody.
 4. If the firewall of the server is closed, press "Open the ports". Some hosters have one more firewall in their control
    panel, that one only you can open.
 5. Press "Connect a phone" and scan two codes: one leads to the app, the other is the profile. The page says when the phone
-   has connected.
+   has connected. The Placebo app is not in the stores yet: send its file to the phone and scan the code of Placebo or
+   AmneziaWG, the app takes the other entries by itself.
 
 Then make spare codes in the settings. Each of them once replaces a code from the app.
 
@@ -92,8 +93,9 @@ This version makes no backups. Copy the folder yourself while the panel is stopp
 
 ## What the panel can not do yet
 
-It has no chains of servers, no rules for sites, no domain of its own and no access for programs. A profile is an ordinary
-link that does not refresh itself: after a new address or port the person needs a new one.
+It has no chains of servers, no rules for sites, no domain of its own and no access for programs. Only the
+Placebo app [learns about changes by itself](server.md#what-phones-learn-by-themselves). In other apps a profile is an
+ordinary link: after a new address or port the person needs a new one.
 
 ## Build the image
 

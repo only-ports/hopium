@@ -27,7 +27,7 @@ type server interface {
 }
 
 // protocols that the gate can serve, by the field "protocol" of the settings.
-var protocols = map[string]func(e gateconfig.Entry, xray string) (server, error){
+var protocols = map[string]func(e gateconfig.Entry, xray string, l *lists) (server, error){
 	"amneziawg": newAmneziaWG,
 	"placebo":   newPlacebo,
 }
@@ -53,7 +53,7 @@ func Read(path string) (gateconfig.Config, string, error) {
 	return c, hex.EncodeToString(sum[:]), err
 }
 
-func open(c gateconfig.Config) ([]server, error) {
+func open(c gateconfig.Config, l *lists) ([]server, error) {
 	var out []server
 	for _, e := range c.Entries {
 		name, _ := e.Settings["protocol"].(string)
@@ -61,7 +61,7 @@ func open(c gateconfig.Config) ([]server, error) {
 		if start == nil {
 			return nil, fmt.Errorf("%s: unknown protocol %q", e.ID, name)
 		}
-		s, err := start(e, c.Xray)
+		s, err := start(e, c.Xray, l)
 		if err == nil {
 			err = s.access(e.Users, c.Ends)
 		}
@@ -77,7 +77,7 @@ func open(c gateconfig.Config) ([]server, error) {
 func Check(path string) error {
 	c, _, err := Read(path)
 	if err == nil {
-		_, err = open(c)
+		_, err = open(c, newLists(c))
 	}
 	return err
 }
@@ -88,7 +88,8 @@ func Run(ctx context.Context, p Paths, reload <-chan os.Signal) error {
 	if err != nil {
 		return err
 	}
-	servers, err := open(c)
+	l := newLists(c)
+	servers, err := open(c, l)
 	if err != nil {
 		return err
 	}
@@ -121,6 +122,7 @@ func Run(ctx context.Context, p Paths, reload <-chan os.Signal) error {
 				continue
 			}
 			c = fresh
+			l.set(c)
 			p.say(sum)
 			next.Reset(0)
 		case <-next.C:
@@ -148,7 +150,7 @@ func (p Paths) say(sum string) {
 
 func replace(servers []server, was, now gateconfig.Config) error {
 	a, b := was, now
-	a.Entries, b.Entries, a.Ends, b.Ends = bare(was.Entries), bare(now.Entries), nil, nil
+	a.Entries, b.Entries, a.Ends, b.Ends, a.Lists, b.Lists = bare(was.Entries), bare(now.Entries), nil, nil, nil, nil
 	if !reflect.DeepEqual(a, b) {
 		return errors.New("more than the lists has changed, a restart is needed")
 	}

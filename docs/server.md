@@ -29,6 +29,21 @@ Removing the server deletes everything from the table. BBR and the open ports st
 
 If the server has changed since the plan was made, nothing is done.
 
+## What phones learn by themselves
+
+The gate of a server knows the list of every profile: all its entries, also those on other servers. The
+[Placebo app](https://github.com/only-ports/placebo-app) asks for it through an open connection of Placebo or AmneziaWG, so
+there is no other port and no address that a stranger could find. When you add a server or change a port, the app takes the
+new list while at least one of the old entries still works. Links that were given out before start to do this too.
+
+- A change is in the lists only after it was applied on its server.
+- The lists hold keys of other servers, so at most two servers have them: the first two in the file with an entry of Placebo
+  or AmneziaWG. Whoever breaks into one of these can use the profiles on all servers.
+- `replace-keys` cuts the old link off at once. With it the way to the list is gone too, so that person needs the new link.
+- An entry of VLESS can be in a list, but the list can not be asked for through it.
+
+[How an app asks](list.md) is for those who write one.
+
 ## What restarts and what does not
 
 Adding and removing people, new keys and end dates work in the running programs. Everything else restarts Xray, the gate or

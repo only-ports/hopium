@@ -182,6 +182,7 @@
     "changed": "changed",
     "settings": "Settings",
     "keys": "Keys",
+    "lists": "What phones know about the servers",
     "entry": "Entry",
     "route": "Route",
     "profile": "Profile",
@@ -202,7 +203,7 @@
     "noSite": "Name a site",
     "looking": "Looking for free ports and a site",
     "fine": "Fine settings",
-    "newLinks": "Links change with these settings. Everybody who uses this entry needs a new one",
+    "newLinks": "Links change with these settings. The Placebo app learns the new ones by itself while another entry works, everybody else who uses this entry needs a new one",
     "remove": "Delete {{name}}?",
     "removeAbout": "Links of this entry stop working when the change is applied. Other entries stay"
   },
@@ -210,7 +211,7 @@
     "vless-xhttp": "Looks like a visit to an ordinary site and keeps few connections. The first one to try",
     "vless": "Looks like a visit to an ordinary site too, a bit faster. Some networks cut it because of many connections",
     "amneziawg": "A VPN over UDP. Helps where something is wrong with everything that goes over TCP",
-    "placebo": "The fastest one, but its app is not in the stores yet"
+    "placebo": "The fastest one. It needs the Placebo app, which is only for Android and not in the stores yet"
   },
   "fields": {
     "site": {
@@ -282,9 +283,12 @@
     "installQr": "QR code that leads to {{app}}",
     "camera": "Point the camera of the phone at the code, or open the link there:",
     "apk": "Take the file with arm64-v8a in its name, it is for almost every phone",
+    "byFile": "{{app}} is not in the stores yet. Send its file, the one with arm64-v8a in the name, to the phone and open it there",
     "add": "2. Add the profile",
     "scan": "In {{app}}, press the plus and scan this code",
     "byHand": "If this page is open on the phone itself, copy the link and paste it into the app:",
+    "wholeBut": "After this code the Placebo app takes the other entries of the profile by itself, except AmneziaWG: every phone has its own key there, so scan that code too. When something changes, the app learns it. Other apps know only what is in the code",
+    "whole": "The Placebo app takes all other entries of the profile by itself after this code, and learns when something changes. Other apps know only what is in the code",
     "turnOn": "3. Turn the connection on in the app",
     "waiting": "Waiting for the phone",
     "waitingAbout": "This page will say when it connects",

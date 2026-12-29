@@ -53,6 +53,7 @@ type App struct {
 const (
 	fileName   = "hopium.yaml"
 	secretsDir = "secrets"
+	appliedDir = "applied" // the descriptions that servers work by
 	seedName   = "seed"
 	keyName    = "ssh_key"
 )
@@ -215,7 +216,11 @@ func (a *App) plan(ctx context.Context, m remote.Machine, f *fleet.Fleet, data [
 }
 
 func (a *App) planFor(ctx context.Context, s *node.State, f *fleet.Fleet, data []byte, n *fleet.Node) (*node.Plan, *node.Config, error) {
-	c, err := node.Render(f, a.mods, a.seed, n)
+	lists, err := a.lists(f, n)
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := node.Render(f, a.mods, a.seed, n, lists)
 	if err != nil {
 		return nil, nil, err
 	}

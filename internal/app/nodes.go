@@ -26,6 +26,7 @@ type visit struct {
 	state   *node.State
 	plan    *node.Plan
 	config  *node.Config
+	data    []byte // the description the plan is made from
 }
 
 // chosen returns the nodes a command is about: one or all.
@@ -105,6 +106,7 @@ func (a *App) Apply(ctx context.Context, name string) error {
 			return errors.Join(failed, err)
 		}
 	}
+	a.spread(ctx)
 	return failed
 }
 
@@ -137,6 +139,9 @@ func (a *App) prepare(ctx context.Context, name string) (*fleet.Editor, []*visit
 	for _, v := range visits {
 		if v.state != nil {
 			recordVanished(e, f, v.state.List, a.Now())
+			if err := a.remember(v.node.ID, v.state.Description); err != nil {
+				return nil, visits, err
+			}
 		}
 	}
 	e.Number(f)
@@ -148,7 +153,7 @@ func (a *App) prepare(ctx context.Context, name string) (*fleet.Editor, []*visit
 		if v.state == nil {
 			continue
 		}
-		v.node = f.Node(v.node.ID)
+		v.node, v.data = f.Node(v.node.ID), data
 		v.plan, v.config, err = a.planFor(ctx, v.state, f, data, v.node)
 		if err == nil && len(v.plan.Restart) > 0 {
 			err = checkSites(ctx, v)
@@ -226,7 +231,7 @@ func (a *App) printPlan(p *node.Plan) {
 func (a *App) carryOut(ctx context.Context, v *visit) error {
 	a.say("%s: applying...", v.plan.Name)
 	a.step("apply")
-	if err := node.Apply(ctx, v.machine, v.plan); err != nil {
+	if err := a.put(ctx, v); err != nil {
 		return err
 	}
 	a.say("%s: done.", v.plan.Name)
@@ -354,7 +359,11 @@ func (a *App) ApplyPlan(ctx context.Context, id, plan string) error {
 		return nil
 	}
 	a.step("apply")
-	return node.Apply(ctx, v.machine, v.plan)
+	if err := a.put(ctx, v); err != nil {
+		return err
+	}
+	a.spread(ctx, v.node.ID)
+	return nil
 }
 
 // Improve does for the owner what advise has found: turns BBR on or opens ports in the firewall.
@@ -584,7 +593,11 @@ func (a *App) RemoveServer(ctx context.Context, name string, gone bool) error {
 		if err := a.confirm("Forget it?"); err != nil {
 			return err
 		}
-		_, err := a.save(e)
+		if _, err := a.save(e); err != nil {
+			return err
+		}
+		err := a.remember(n.ID, nil)
+		a.spread(ctx)
 		return err
 	}
 	m, err := a.Connect(ctx, n)
@@ -610,8 +623,11 @@ func (a *App) RemoveServer(ctx context.Context, name string, gone bool) error {
 			return err
 		}
 	}
-	_, err = a.save(e)
-	return err
+	if _, err := a.save(e); err != nil {
+		return err
+	}
+	a.spread(ctx)
+	return nil
 }
 
 // EntryEdit is new settings of an entry. A zero port and fields that are not there stay.

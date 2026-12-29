@@ -70,7 +70,7 @@ func config(t *testing.T, text, id string) *Config {
 	if err := mods.Check(f); err != nil {
 		t.Fatal(err)
 	}
-	c, err := Render(f, mods, keys.Seed{1, 2, 3}, f.Node(id))
+	c, err := Render(f, mods, keys.Seed{1, 2, 3}, f.Node(id), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

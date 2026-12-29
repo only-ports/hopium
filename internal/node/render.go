@@ -58,6 +58,7 @@ type List struct {
 	// Hashes of the configs without people. While they stay, nobody loses a connection.
 	XrayShape string `json:"xray_shape"`
 	GateShape string `json:"gate_shape"`
+	Lists     string `json:"lists,omitempty"` // a hash of what the gate tells phones about the servers
 }
 
 // The rows of a List.
@@ -107,8 +108,8 @@ func End(p *fleet.Profile) time.Time {
 	return p.Until.AddDate(0, 0, 1)
 }
 
-// Render makes the configs of a node.
-func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node) (*Config, error) {
+// Render makes the configs of a node. The lists are for the phones that ask its gate.
+func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, lists map[string]gateconfig.List) (*Config, error) {
 	c := &Config{List: List{Node: n.ID, Entries: []ListEntry{}, Routes: []ListRoute{}, Profiles: []ListProfile{}, Removed: []ListRemoved{}}}
 	uses := f.Uses(n)
 	gate := gateconfig.Config{Xray: xraySocket, Entries: []gateconfig.Entry{}, Ends: map[string]time.Time{}}
@@ -160,6 +161,9 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node) (*Co
 		return c, nil
 	}
 	if len(gate.Entries) > 0 {
+		if gate.Lists = lists; len(lists) > 0 {
+			c.List.Lists = hash(render(lists))
+		}
 		clients := []obj{}
 		for _, u := range uses {
 			clients = append(clients, obj{"id": seed.Account(n.ID, u.Profile.ID, u.Route.ID, u.Profile.Revision), "email": u.Name()})
@@ -182,7 +186,7 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node) (*Co
 	for i := range gate.Entries {
 		gate.Entries[i].Users = nil
 	}
-	gate.Ends = nil
+	gate.Ends, gate.Lists = nil, nil
 	c.List.GateShape = hash(render(gate))
 	return c, nil
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/netip"
 	"regexp"
 	"strings"
@@ -36,6 +37,7 @@ type amneziaServer struct {
 type peer struct {
 	name, account  string
 	public, shared string // in hex, as the device wants them
+	phone          int    // from 1
 	address        netip.Addr
 
 	flows atomic.Int32 // open ones over UDP
@@ -43,11 +45,11 @@ type peer struct {
 	leave context.CancelFunc // breaks everything it has open
 }
 
-func newAmneziaWG(e gateconfig.Entry, xray string) (server, error) {
-	return newAmneziaBy(conn.NewDefaultBind(), e, xray)
+func newAmneziaWG(e gateconfig.Entry, xray string, l *lists) (server, error) {
+	return newAmneziaBy(conn.NewDefaultBind(), e, xray, l)
 }
 
-func newAmneziaBy(network conn.Bind, e gateconfig.Entry, xray string) (*amneziaServer, error) {
+func newAmneziaBy(network conn.Bind, e gateconfig.Entry, xray string, l *lists) (*amneziaServer, error) {
 	private, err := hexKey(e.Settings["private_key"])
 	if err != nil {
 		return nil, err
@@ -64,6 +66,10 @@ func newAmneziaBy(network conn.Bind, e gateconfig.Entry, xray string) (*amneziaS
 	s := &amneziaServer{known: map[string]*peer{}}
 	if s.tunnel, err = newTunnel(int(mtu), xray); err != nil {
 		return nil, err
+	}
+	s.tunnel.list = func(c net.Conn, p *peer) {
+		secret, _ := hex.DecodeString(p.shared)
+		l.answer(c, asked{entry: e.ID, name: p.name, secret: secret, phone: p.phone})
 	}
 	s.device = device.NewDevice(s.tunnel, network, device.NewLogger(device.LogLevelError, "amneziawg: "))
 	if err := s.device.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=%d\n%s", private, e.Port, config)); err != nil {
@@ -107,8 +113,10 @@ func deviceConfig(params map[string]any) (string, error) {
 
 func (s *amneziaServer) access(users []gateconfig.User, ends map[string]time.Time) error {
 	var wanted []*peer
+	phones := map[string]int{}
 	for _, u := range users {
-		p := &peer{name: u.Name, account: u.Account}
+		phones[u.Name]++
+		p := &peer{name: u.Name, account: u.Account, phone: phones[u.Name]}
 		var errs [3]error
 		p.public, errs[0] = hexKey(u.Settings["public_key"])
 		p.shared, errs[1] = hexKey(u.Settings["shared_key"])
@@ -165,7 +173,7 @@ func (s *amneziaServer) refresh(now time.Time) error {
 }
 
 func (p *peer) same(o *peer) bool {
-	return p.name == o.name && p.account == o.account && p.shared == o.shared && p.address == o.address
+	return p.name == o.name && p.account == o.account && p.shared == o.shared && p.address == o.address && p.phone == o.phone
 }
 
 // next tells how long nobody's access ends. The clock of a machine may jump, so it is never long.

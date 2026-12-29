@@ -43,6 +43,7 @@ type tunnel struct {
 	events chan tun.Event // always silent: the port opens only when the gate starts to serve
 	mtu    int
 	xray   string
+	list   func(c net.Conn, p *peer) // answers a phone that asks for its list
 	flows  chan struct{}
 
 	ctx  context.Context
@@ -169,13 +170,21 @@ func (t *tunnel) tcp(r *tcp.ForwarderRequest) {
 		r.Complete(true)
 		return
 	}
+	var queue waiter.Queue
+	if to == listAddress && t.list != nil {
+		end, terr := r.CreateEndpoint(&queue)
+		r.Complete(terr != nil)
+		if terr == nil {
+			t.list(gonet.NewTCPConn(&queue, end), p)
+		}
+		return
+	}
 	remote, err := dial(p.ctx, t.xray, p.account, overTCP, to)
 	if err != nil {
 		r.Complete(true) // refused
 		return
 	}
 	defer remote.Close()
-	var queue waiter.Queue
 	end, terr := r.CreateEndpoint(&queue)
 	r.Complete(terr != nil)
 	if terr != nil {

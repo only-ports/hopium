@@ -1070,6 +1070,10 @@ time.row-note {
   flex: none;
 }
 
+.after {
+  margin-top: 12px;
+}
+
 .link-block .qr {
   width: 240px;
   height: 240px;

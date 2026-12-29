@@ -20,12 +20,19 @@ import (
 
 type placeboServer struct {
 	*placebo.Server
-	port     int
-	xray     string
-	accounts atomic.Pointer[map[string]string] // of the local Xray by the name of a profile
+	id     string
+	port   int
+	xray   string
+	lists  *lists
+	people atomic.Pointer[map[string]person] // by the name of a profile
 }
 
-func newPlacebo(e gateconfig.Entry, xray string) (server, error) {
+type person struct {
+	account string // of the local Xray
+	key     placebo.Key
+}
+
+func newPlacebo(e gateconfig.Entry, xray string, l *lists) (server, error) {
 	name, _ := e.Settings["name"].(string)
 	text, _ := e.Settings["certificate_key"].(string)
 	der, err := base64.StdEncoding.DecodeString(text)
@@ -37,7 +44,7 @@ func newPlacebo(e gateconfig.Entry, xray string) (server, error) {
 	if err != nil || !ok || name == "" {
 		return nil, errors.New("a name and the key of a certificate are needed")
 	}
-	s := &placeboServer{port: e.Port, xray: xray}
+	s := &placeboServer{id: e.ID, port: e.Port, xray: xray, lists: l}
 	s.Server, err = placebo.NewServer(placebo.ServerConfig{
 		TLS:  &tls.Config{GetCertificate: placebo.SelfSigned(key, name)},
 		Dial: s.dial,
@@ -46,15 +53,20 @@ func newPlacebo(e gateconfig.Entry, xray string) (server, error) {
 }
 
 func (s *placeboServer) dial(ctx context.Context, access, network, address string) (net.Conn, error) {
-	account := (*s.accounts.Load())[access]
+	who := (*s.people.Load())[access]
+	if network == "tcp" && address == listAddress {
+		near, far := net.Pipe()
+		go s.lists.answer(far, asked{entry: s.id, name: access, secret: who.key[:]})
+		return near, nil
+	}
 	if network == "udp" {
-		c, err := dial(ctx, s.xray, account, overUDP, address)
+		c, err := dial(ctx, s.xray, who.account, overUDP, address)
 		if err != nil {
 			return nil, err
 		}
 		return datagrams{c}, nil
 	}
-	c, err := dial(ctx, s.xray, account, overTCP, address)
+	c, err := dial(ctx, s.xray, who.account, overTCP, address)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +74,7 @@ func (s *placeboServer) dial(ctx context.Context, access, network, address strin
 }
 
 func (s *placeboServer) access(users []gateconfig.User, ends map[string]time.Time) error {
-	list, accounts := []placebo.Access{}, map[string]string{}
+	list, people := []placebo.Access{}, map[string]person{}
 	for _, u := range users {
 		text, _ := u.Settings["key"].(string)
 		key, err := placebo.ParseKey(text)
@@ -70,10 +82,10 @@ func (s *placeboServer) access(users []gateconfig.User, ends map[string]time.Tim
 			return fmt.Errorf("%s: %w", u.Name, err)
 		}
 		list = append(list, placebo.Access{Name: u.Name, Key: key, Until: ends[u.Name]})
-		accounts[u.Name] = u.Account
+		people[u.Name] = person{u.Account, key}
 	}
 	// Whoever comes in with a new key needs an account already, and one that leaves breaks anyway.
-	s.accounts.Store(&accounts)
+	s.people.Store(&people)
 	return s.SetAccess(list)
 }
 

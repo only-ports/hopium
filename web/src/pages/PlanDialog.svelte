@@ -28,7 +28,7 @@
   const titleOf = (id: string) => fleet.protocol(server.entries.find((e) => e.id === id)?.protocol ?? id)?.title ?? id;
 
   function nameOf(c: Change) {
-    if (c.kind === "settings" || c.kind === "keys") return t(`plan.${c.kind}`);
+    if (c.kind === "settings" || c.kind === "keys" || c.kind === "lists") return t(`plan.${c.kind}`);
     const title = c.kind === "entry" ? titleOf(c.name) : c.name;
     const name = c.kind === "program" ? title : `${t(`plan.${c.kind}`)} ${title}`;
     return c.port ? `${name}, ${t("entry.port", { port: c.port })}` : name;

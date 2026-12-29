@@ -107,6 +107,8 @@ type Protocol struct {
 	Phones  int              `json:"phones"` // how many keys a profile has when every phone needs its own
 	Apps    []string         `json:"apps"`
 	Fields  map[string]Field `json:"fields"`
+
+	TellsList bool `json:"tellsList"` // the Placebo app gets all other entries through it
 }
 
 // Field is a setting of an entry.
@@ -143,7 +145,7 @@ type Plan struct {
 // Change is a line of a plan.
 type Change struct {
 	Action  string    `json:"action" ts:"\"+\" | \"-\" | \"~\""`
-	Kind    string    `json:"kind" ts:"\"program\" | \"settings\" | \"keys\" | \"entry\" | \"route\" | \"profile\""`
+	Kind    string    `json:"kind" ts:"\"program\" | \"settings\" | \"keys\" | \"lists\" | \"entry\" | \"route\" | \"profile\""`
 	Name    string    `json:"name"`
 	Port    int       `json:"port"`
 	Details []Problem `json:"details"`
@@ -274,7 +276,7 @@ type Link struct {
 type Store struct {
 	System string `json:"system" ts:"\"android\" | \"iphone\""`
 	App    string `json:"app"`
-	URL    string `json:"url"`
+	URL    string `json:"url"` // empty when the file of the app is passed on by hand
 	QR     *QR    `json:"qr"`
 }
 

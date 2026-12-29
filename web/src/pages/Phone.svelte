@@ -17,21 +17,21 @@
   let { id }: { id: string } = $props();
   const profile = $derived(fleet.profile(id)!);
   const loading = new Task();
-  let links = $state.raw<Link[]>([]);
+  let all = $state.raw<Link[]>([]);
   let title = $state("");
   let system = $state<Store["system"]>(/iPhone|iPad|Mac/.test(navigator.userAgent) ? "iphone" : "android");
   // svelte-ignore state_referenced_locally
   let isIn = $state(profile.used);
 
-  // Without an app in a store there is nothing to begin with.
+  // Without an app for the phone there is nothing to begin with.
   void loading.run(() => call("GET /profiles/{id}/links", { id })).then((done) => {
-    links = (done?.value ?? []).filter((l) => l.stores.length);
-    title = links[0]?.title ?? "";
+    all = done?.value ?? [];
   });
+  const links = $derived(all.filter((l) => l.stores.some((s) => s.system === system)));
   // With one route the names of the protocols are enough.
   const isOneRoute = $derived(new Set(links.map((l) => l.protocol)).size === links.length);
   const nameOf = (l: Link) => (isOneRoute && fleet.protocol(l.protocol)?.title) || l.title;
-  const link = $derived(links.find((l) => l.title === title));
+  const link = $derived(links.find((l) => l.title === title) ?? links[0]);
   const store = $derived(link?.stores.find((s) => s.system === system));
 
   $effect(() => {
@@ -75,9 +75,11 @@
   {#if link}
     <div class="choices">
       <Segmented label={t("phone.which")} options={[{ value: "android", label: "Android" }, { value: "iphone", label: "iPhone" }]} value={system} onchange={(v) => (system = v)} />
-      {#if links.length > 1}<Segmented label={t("entry.protocol")} options={links.map((l) => ({ value: l.title, label: nameOf(l) }))} value={title} onchange={(v) => (title = v)} />{/if}
+      {#if links.length > 1}<Segmented label={t("entry.protocol")} options={links.map((l) => ({ value: l.title, label: nameOf(l) }))} value={link.title} onchange={(v) => (title = v)} />{/if}
     </div>
-    {#if store?.qr}
+    {#if store && !store.url}
+      <Section title={t("phone.install", { app: store.app })}><p>{t("phone.byFile", { app: store.app })}</p></Section>
+    {:else if store?.qr}
       <Section title={t("phone.install", { app: store.app })}>
         <div class="link-block">
           <Qr code={store.qr} label={t("phone.installQr", { app: store.app })} isSmall />
@@ -100,6 +102,7 @@
           </div>
         </div>
       {:else}{#key link.title}<PhoneFile {profile} {link} />{/key}{/if}
+      {#if system === "android" && fleet.protocol(link.protocol)?.tellsList}<p class="muted small after">{t(!link.file && all.some((l) => l.file) ? "phone.wholeBut" : "phone.whole")}</p>{/if}
     </Section>
     {#if !isIn}
       <Section title={t("phone.turnOn")}>

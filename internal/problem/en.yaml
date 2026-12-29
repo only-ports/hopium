@@ -65,6 +65,7 @@ no-site: 'None of the usual sites fits this server. Choose one yourself: --site 
 group-needed: 'There are several groups, say which one: --group NAME.'
 until-wrong: '"{text}" is not a date like 2027-03-01.'
 server-needed: 'Without {node} the file makes no sense, change this first.'
+lists-wait: '{node}: phones will learn about this change later, the next time something is applied there.'
 access-waits: 'On {node} nothing has changed, keys that worked still work there. "hopium apply" will bring the change later.'
 access-needs-restart: '{node}: other changes have to be applied first.'
 node-has-hopium: '{node}: another Hopium works on this server, for it the server is "{id}". Remove it there first.'
@@ -79,6 +80,7 @@ plan-version: another version
 plan-service: another service file
 plan-stopped: 'it does not run, start it'
 plan-settings: of entries or routes
+plan-lists: phones learn about changes on the other servers
 plan-keys: of profiles
 plan-port: 'it was on port {port}, links change'
 plan-entry-keys: 'new keys, links change'
