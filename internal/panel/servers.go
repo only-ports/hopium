@@ -218,9 +218,37 @@ func (p *Panel) lookNow(ctx context.Context, id string) (api.Look, error) {
 		out.Plan, out.Problems, out.Advice = toPlan(seen.Plan), problems(seen.Trouble), toProblems(seen.Advice)
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.looks[id], p.began[id] = &out, began
+	j := p.jobs[id]
+	isOver := j != nil && j.State == "failed" && j.Kind == "apply" && out.State == "works" && len(out.Problems) == 0 && out.Plan != nil && len(out.Plan.Changes) == 0
+	if isOver { // everything is applied, so nobody has to know that it did not work once
+		delete(p.jobs, id)
+	}
+	p.mu.Unlock()
+	if isOver {
+		return out, p.store.DeleteJob(id)
+	}
 	return out, nil
+}
+
+// lookAround renews what is known about the other servers: a change on one may have reached them too.
+func (p *Panel) lookAround(ctx context.Context, except string) {
+	f, _, err := p.app().Read()
+	if err != nil {
+		return
+	}
+	for _, n := range f.Nodes {
+		p.mu.Lock()
+		j := p.jobs[n.ID]
+		isKnown := p.looks[n.ID] != nil && (j == nil || j.State != "running")
+		p.mu.Unlock()
+		if n.ID == except || !isKnown {
+			continue
+		}
+		if _, err := p.lookNow(ctx, n.ID); err != nil {
+			p.Log.Println("look:", err)
+		}
+	}
 }
 
 func toPlan(x *node.Plan) *api.Plan {
@@ -316,6 +344,9 @@ func (p *Panel) start(id, kind string, work func(ctx context.Context, a *app.App
 		}
 		if err != nil {
 			p.Log.Println("job:", err)
+		}
+		if done.State == "done" {
+			p.lookAround(ctx, id)
 		}
 	})
 	return nil

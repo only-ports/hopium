@@ -292,6 +292,51 @@ func TestFirstRun(t *testing.T) {
 	}
 }
 
+// A change on one server reaches the lists of the others by itself, so an older plan for them may have nothing to do.
+func TestPlanThatIsDoneAlready(t *testing.T) {
+	b := open(t)
+	b.becomeOwner()
+	first := b.addServer("192.0.2.10")
+	call[api.None](b, "POST /servers/"+first+"/apply", api.Apply{})
+	b.wait(first)
+	call[api.Access](b, "POST /profiles", api.NewProfile{Name: "Me", Group: call[api.State](b, "GET /state", nil).Groups[0].ID})
+	second := b.addServer("192.0.2.20")
+	call[api.None](b, "POST /servers/"+second+"/apply", api.Apply{})
+	b.wait(second)
+
+	old := b.server(first).Look.At
+	b.now = b.now.Add(time.Hour)
+	call[api.None](b, "POST /servers/"+second+"/remove", api.RemoveServer{Code: b.code()})
+	for range 500 {
+		if len(call[api.State](b, "GET /state", nil).Servers) == 1 && b.server(first).Look.At != old {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if s := b.server(first); s.Look.At == old || len(s.Look.Plan.Changes) != 0 {
+		t.Fatalf("the page of the other server is old: %+v", s.Look)
+	}
+	call[api.None](b, "POST /servers/"+first+"/apply", api.Apply{Plan: "from before"})
+	if s := b.wait(first); s.Job.State != "done" {
+		t.Fatalf("%+v", s.Job)
+	}
+
+	// A failure is shown until it does not matter any more.
+	entry := b.server(first).Entries[0]
+	call[api.None](b, "PATCH /servers/"+first+"/entries/"+entry.ID, api.NewEntry{Protocol: entry.Protocol, Port: 9443, Fields: entry.Fields})
+	call[api.None](b, "POST /servers/"+first+"/apply", api.Apply{Plan: "from before"})
+	b.wait(first)
+	call[api.Look](b, "GET /servers/"+first+"/look", nil)
+	if s := b.server(first); s.Job == nil || s.Job.State != "failed" {
+		t.Fatalf("the change still waits: %+v", s.Job)
+	}
+	call[api.None](b, "PATCH /servers/"+first+"/entries/"+entry.ID, api.NewEntry{Protocol: entry.Protocol, Port: entry.Port, Fields: entry.Fields})
+	call[api.Look](b, "GET /servers/"+first+"/look", nil)
+	if s := b.server(first); s.Job != nil {
+		t.Fatalf("nothing waits, but the failure is still there: %+v", s.Job)
+	}
+}
+
 func TestCalls(t *testing.T) {
 	b := open(t)
 	for _, problem := range b.p.Mismatch() {

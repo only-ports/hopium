@@ -349,7 +349,7 @@ func (a *App) ApplyPlan(ctx context.Context, id, plan string) error {
 		return err
 	}
 	v := visits[0]
-	if v.plan.ID != plan && !(plan == "" && v.plan.First) {
+	if v.plan.ID != plan && !(plan == "" && v.plan.First) && !v.plan.Empty() { // or it has been done already
 		return problem.New("plan-old", "node", v.plan.Name)
 	}
 	if _, err := a.save(e); err != nil { // numbers and records
