@@ -3,13 +3,14 @@
 set -eu
 cd "$(dirname "$0")"
 version=${VERSION:-dev}
-flags="-s -w -X github.com/only-ports/hopium/internal/programs.Version=$version"
 if [ -z "${PAGES_ARE_BUILT:-}" ]; then
     (cd web && npm ci --no-audit --no-fund && npm run build)
 fi
+# Without the version: servers get a new gate, and a break of a second, only when its code has changed.
 for pair in x86_64:amd64 aarch64:arm64; do
-    CGO_ENABLED=0 GOOS=linux GOARCH=${pair#*:} go build -trimpath -ldflags "$flags" \
+    CGO_ENABLED=0 GOOS=linux GOARCH=${pair#*:} go build -trimpath -buildvcs=false -ldflags "-s -w" \
         -o "internal/programs/dist/${pair%:*}" ./cmd/hopium-gate
 done
-CGO_ENABLED=0 go build -trimpath -ldflags "$flags" -o build/hopium ./cmd/hopium
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/only-ports/hopium/internal/programs.Version=$version" \
+    -o build/hopium ./cmd/hopium
 echo build/hopium
