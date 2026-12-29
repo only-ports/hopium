@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -30,6 +31,7 @@ type browser struct {
 	dir    string
 	p      *panel.Panel
 	now    time.Time
+	clock  atomic.Int64 // the same for the panel, which looks at it from its own work too
 	cookie *http.Cookie
 	secret []byte
 	host   string
@@ -37,8 +39,11 @@ type browser struct {
 	world  *demo.World
 }
 
-func open(t *testing.T) *browser {
-	b := &browser{t: t, dir: filepath.Join(t.TempDir(), "hopium"), now: time.Now(), host: "localhost:8737", world: demo.New(0)}
+func open(t *testing.T) *browser { return openAt(t, time.Now()) }
+
+func openAt(t *testing.T, now time.Time) *browser {
+	b := &browser{t: t, dir: filepath.Join(t.TempDir(), "hopium"), now: now, host: "localhost:8737", world: demo.New(0)}
+	b.at(now)
 	if err := os.MkdirAll(b.dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -51,11 +56,17 @@ func open(t *testing.T) *browser {
 	return b
 }
 
+// at sets the clock.
+func (b *browser) at(now time.Time) {
+	b.now = now
+	b.clock.Store(now.UnixNano())
+}
+
 func (b *browser) start() {
 	b.t.Helper()
 	pages := fstest.MapFS{"index.html": {Data: []byte("<title>Hopium</title>")}, "assets/a.js": {Data: []byte("1")}, "theme.js": {Data: []byte("2")}}
 	p, err := panel.New(panel.Options{Dir: b.dir, Cache: b.t.TempDir(), Pages: pages, Version: "test", Adjust: b.world.Use,
-		Now: func() time.Time { return b.now }, Log: log.New(b.t.Output(), "", 0)})
+		Now: func() time.Time { return time.Unix(0, b.clock.Load()) }, Log: log.New(b.t.Output(), "", 0)})
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -125,7 +136,7 @@ const password = "a password of a test"
 
 // code is what the app with codes shows. A code works once, so the clock goes on.
 func (b *browser) code() string {
-	b.now = b.now.Add(30 * time.Second)
+	b.at(b.now.Add(30 * time.Second))
 	return login.Code(b.secret, b.now.Unix()/30)
 }
 
@@ -250,7 +261,7 @@ func TestFirstRun(t *testing.T) {
 		}
 	}
 	state := call[api.State](b, "GET /state", nil)
-	if x := state.Profiles[0]; !came || !x.Used || !reflect.DeepEqual(x.PhonesGiven, []int{2}) || !reflect.DeepEqual(x.Servers, []string{id}) {
+	if x := state.Profiles[0]; !came || !x.Connected || !reflect.DeepEqual(x.PhonesGiven, []int{2}) || !reflect.DeepEqual(x.Servers, []string{id}) {
 		t.Fatalf("%v %+v", came, x)
 	}
 
@@ -305,7 +316,7 @@ func TestPlanThatIsDoneAlready(t *testing.T) {
 	b.wait(second)
 
 	old := b.server(first).Look.At
-	b.now = b.now.Add(time.Hour)
+	b.at(b.now.Add(time.Hour))
 	call[api.None](b, "POST /servers/"+second+"/remove", api.RemoveServer{Code: b.code()})
 	for range 500 {
 		if len(call[api.State](b, "GET /state", nil).Servers) == 1 && b.server(first).Look.At != old {
@@ -348,7 +359,7 @@ func TestStrangers(t *testing.T) {
 	b := open(t)
 	for _, c := range api.Calls {
 		method, path, _ := strings.Cut(c.Path, " ")
-		if path == "/session" || path == "/login" || path == "/setup/password" {
+		if path == "/session" || path == "/login" || path == "/setup/password" || path == "/setup/restore" {
 			continue
 		}
 		b.refused(http.StatusUnauthorized, "login-needed", method+" "+path, nil)
@@ -439,9 +450,9 @@ func TestOwner(t *testing.T) {
 		t.Fatal("no pause")
 	}
 	b.refused(http.StatusTooManyRequests, "too-many-tries", "POST /login", api.Login{Password: "another " + password, Code: b.codeNow()})
-	b.now = b.now.Add(time.Duration(pause+1) * time.Second)
+	b.at(b.now.Add(time.Duration(pause+1) * time.Second))
 	call[api.Session](b, "POST /login", api.Login{Password: "another " + password, Code: b.code()})
-	b.now = b.now.Add(31 * 24 * time.Hour)
+	b.at(b.now.Add(31 * 24 * time.Hour))
 	b.refused(http.StatusUnauthorized, "login-needed", "GET /state", nil)
 }
 

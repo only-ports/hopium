@@ -30,7 +30,8 @@ type Options struct {
 	Commands api.Commands
 	Version  string
 	Demo     bool
-	Adjust   func(*app.App) // puts made-up servers in the place of real ones
+	Adjust   func(*app.App)                                              // puts made-up servers in the place of real ones
+	Say      func(language, key string, values map[string]string) string // the texts of the pages, for messages
 	Now      func() time.Time
 	Log      *log.Logger
 }
@@ -51,7 +52,16 @@ type Panel struct {
 	began map[string]time.Time   // when the last look at a server was begun
 	busy  map[string]*sync.Mutex // a look at a server is on its way
 	jobs  map[string]*api.Job
-	work  sync.WaitGroup
+	waits struct { // what waits, as long as no file has changed
+		key  string
+		list []api.Waiting
+		held int // access is on its way to the servers, for a moment they do not know it yet
+	}
+	work sync.WaitGroup
+
+	whole  sync.RWMutex   // held by calls, restoring a backup needs the panel for itself
+	missed map[string]int // how many looks in a row a server has not answered
+	unsure []string       // profiles that some server does not know yet to be out of traffic
 }
 
 // Database is the name of the file of the panel in the folder.
@@ -64,7 +74,7 @@ func New(o Options) (*Panel, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	p := &Panel{Options: o, mux: http.NewServeMux(), calls: map[string]call{}, looks: map[string]*api.Look{}, began: map[string]time.Time{}, busy: map[string]*sync.Mutex{}, jobs: map[string]*api.Job{}}
+	p := &Panel{Options: o, mux: http.NewServeMux(), calls: map[string]call{}, looks: map[string]*api.Look{}, began: map[string]time.Time{}, busy: map[string]*sync.Mutex{}, jobs: map[string]*api.Job{}, missed: map[string]int{}}
 	if err := p.app().Prepare(); err != nil {
 		return nil, err
 	}
@@ -182,6 +192,20 @@ func (p *Panel) note(code string, values ...string) {
 // longWork is a context for a change that has to end even when the page is closed.
 func longWork(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), 3*time.Minute)
+}
+
+// peopleWork is longWork for a change of access. It is no change that waits, so the pages do not see it as one.
+func (p *Panel) peopleWork(ctx context.Context) (context.Context, func()) {
+	ctx, cancel := longWork(ctx)
+	p.mu.Lock()
+	p.waits.held++
+	p.mu.Unlock()
+	return ctx, func() {
+		cancel()
+		p.mu.Lock()
+		p.waits.held--
+		p.mu.Unlock()
+	}
 }
 
 // problems takes an error apart.

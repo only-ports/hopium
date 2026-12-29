@@ -70,7 +70,7 @@ func config(t *testing.T, text, id string) *Config {
 	if err := mods.Check(f); err != nil {
 		t.Fatal(err)
 	}
-	c, err := Render(f, mods, keys.Seed{1, 2, 3}, f.Node(id), nil)
+	c, err := Render(f, mods, keys.Seed{1, 2, 3}, f.Node(id), Beyond{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func installed(t *testing.T, p *Plan) *State {
 
 func plan(t *testing.T, s *State, text string) *Plan {
 	t.Helper()
-	p, err := Make(read(t, text).Node("one"), s, Wanted{config(t, text, "one"), []byte(text), []byte("xray"), []byte("gate")})
+	p, err := Make(read(t, text).Node("one"), s, Wanted{config(t, text, "one"), []byte(text), []byte("xray"), []byte("gate"), nil})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,8 +309,9 @@ func TestFirewall(t *testing.T) {
 
 func TestTraffic(t *testing.T) {
 	got, err := parseTraffic(`{"stat": [{"name": "user>>>anna-7k3f|home>>>traffic>>>uplink", "value": 5},
-		{"name": "user>>>anna-7k3f|far>>>traffic>>>downlink", "value": 7}, {"name": "user>>>boris|home>>>traffic>>>uplink"}]}`)
-	if err != nil || got["anna-7k3f"] != 12 || got["boris"] != 0 {
+		{"name": "user>>>anna-7k3f|far>>>traffic>>>downlink", "value": 7}, {"name": "user>>>boris|home>>>traffic>>>uplink"},
+		{"name": "user>>>link:one>abc>>>traffic>>>uplink", "value": 1}, {"name": "user>>>link:one>def>>>traffic>>>downlink", "value": 2}]}`)
+	if err != nil || UsedBy(got, "anna-7k3f") != 12 || got["anna-7k3f|far"] != 7 || UsedBy(got, "boris") != 0 || got["link:one"] != 3 {
 		t.Error(got, err)
 	}
 	if got, err := parseTraffic("{}"); err != nil || len(got) != 0 {

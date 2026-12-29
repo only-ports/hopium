@@ -87,15 +87,71 @@ Everything is in one folder, `/data` in Docker:
 |---|---|
 | `hopium.yaml` | servers, entries and people |
 | `secrets` | the seed of all keys and the SSH key, without them everybody needs a new link |
-| `panel.db` | your login, the journal and who has connected |
+| `panel.db` | your login, the journal, traffic |
+| `versions` | every `hopium.yaml` that ever was |
+| `backups` | encrypted copies of everything |
 
-This version makes no backups. Copy the folder yourself while the panel is stopped, and keep the copy like a password.
+## Changes and going back
+
+What you do with people and groups works at once. Changes of servers, routes and rules gather in a bar at the bottom of the
+page. "Look and apply" shows what each server will get and how many people lose the connection for a second. "Drop all" goes
+back to what the servers work by now.
+
+Settings, History has every version with what has changed in it. Going back changes only the settings, servers follow when you
+apply it. Three things never go back, or old links would work again: revisions of keys, permanent numbers and the list of
+removed profiles.
+
+In the terminal: `hopium history` and `hopium back`.
+
+## Limits
+
+A group and a profile can have a limit of traffic, for a month (from its first day, in UTC) or in all. The limit of a group is
+common for everybody in it. The panel asks the servers every 5 minutes, so on a fast line a few gigabytes more may pass, and
+while the panel is off nobody is counted out. Whoever has reached the limit can not connect any more, open connections live
+until they close. End dates work without the panel: every server knows them itself.
+
+Traffic is counted at the first server of a route only.
+
+## Messages
+
+The panel looks at the servers every 5 minutes and can tell you when one is silent, when access ends, when a limit is used up
+or a list from the network has changed. It writes to Telegram through a bot of yours. When Telegram does not open from the
+panel, the message goes through one of the servers.
+
+A webhook gets a `POST` with JSON:
+
+```json
+{"event": "server-down", "values": {"name": "Warsaw"}, "at": 1798761600}
+```
+
+The header `Hopium-Signature` is `sha256=` and HMAC-SHA256 of the body in hex, with the key that the panel has shown once.
+
+## Backups
+
+Set a password in the settings, and the panel makes a copy every day and keeps the last 14. A copy has the keys of everything.
+Download one from time to time and keep it on another machine, together with the password: without it nobody can open the copy.
+
+A new panel takes the copy on its first page, "I have a backup". Servers and links stay the same, the login is the old one.
+The terminal does it too:
+
+```bash
+hopium backup hopium.tar.gz.age
+```
+
+```bash
+hopium restore hopium.tar.gz.age
+```
+
+Profiles that you made after the copy are not in it. The servers still know them, and the first "apply" would remove them:
+look at the changes before you press it.
+
+The file is a `tar.gz` encrypted with [age](https://age-encryption.org), `age -d` opens it without Hopium.
 
 ## What the panel can not do yet
 
-It has no chains of servers, no rules for sites, no domain of its own and no access for programs. Only the
-Placebo app [learns about changes by itself](server.md#what-phones-learn-by-themselves). In other apps a profile is an
-ordinary link: after a new address or port the person needs a new one.
+It has no domain of its own and no access for programs. Only the Placebo app
+[learns about changes by itself](server.md#what-phones-learn-by-themselves). In other apps a profile is an ordinary link: after a
+new address or port the person needs a new one.
 
 ## Build the image
 

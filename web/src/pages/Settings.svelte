@@ -13,6 +13,8 @@
   import Submit from "../parts/Submit.svelte";
   import { router } from "../router.svelte.ts";
   import { session } from "../session.svelte.ts";
+  import Backups from "../settings/Backups.svelte";
+  import Notices from "../settings/Notices.svelte";
   import { Task } from "../task.svelte.ts";
   import { theme, type Choice } from "../theme.svelte.ts";
   import { t, words } from "../words.svelte.ts";
@@ -114,9 +116,17 @@
     </ul>
   </Section>
 
-  <Section title={t("journal.title")} isFlush>
-    <ul class="rows"><li><a class="row" href="/settings/journal"><span class="row-main">{t("journal.about")}</span><Icon name="right" /></a></li></ul>
-  </Section>
+  {#if settings}
+    <Notices {settings} onchange={load} />
+    <Backups {settings} onchange={load} />
+  {/if}
+
+  <div class="block flush">
+    <ul class="rows">
+      <li><a class="row" href="/settings/history"><span class="row-main"><span class="row-title">{t("versions.title")}</span><span class="row-note">{t("versions.about")}</span></span><Icon name="right" /></a></li>
+      <li><a class="row" href="/settings/journal"><span class="row-main"><span class="row-title">{t("journal.title")}</span><span class="row-note">{t("journal.about")}</span></span><Icon name="right" /></a></li>
+    </ul>
+  </div>
   <p class="muted small">Hopium {session.now?.version}</p>
 </Page>
 

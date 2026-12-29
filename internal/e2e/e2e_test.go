@@ -52,6 +52,9 @@ func (h hooked) Run(ctx context.Context, command string, stdin io.Reader) (strin
 	return h.Machine.Run(ctx, command, stdin)
 }
 
+// nodes are the addresses of the servers.
+func nodes() []string { return strings.Fields(os.Getenv("HOPIUM_NODES")) }
+
 type world struct {
 	*testing.T
 	app    *app.App
@@ -63,10 +66,10 @@ type world struct {
 }
 
 func setup(t *testing.T) *world {
-	address := os.Getenv("HOPIUM_NODE")
-	if address == "" {
+	if os.Getenv("HOPIUM_NODES") == "" {
 		t.Skip("run.sh starts it")
 	}
+	address := nodes()[0]
 	w := &world{T: t, out: &bytes.Buffer{}, xray: os.Getenv("HOPIUM_XRAY")}
 	dir := os.Getenv("HOPIUM_DIR")
 	w.app = &app.App{Dir: dir, Cache: filepath.Join(dir, "cache"), In: bufio.NewReader(strings.NewReader("")), Out: w.out, Yes: true, Now: time.Now}
@@ -267,7 +270,7 @@ func (d dialer) get(ctx context.Context, address string) (string, error) {
 func (w *world) works(d dialer, who string) {
 	w.Helper()
 	ip, err := d.get(w.Context(), "http://"+w.here+"/ip")
-	if err != nil || !strings.HasPrefix(ip, os.Getenv("HOPIUM_NODE")+":") {
+	if err != nil || !strings.HasPrefix(ip, nodes()[0]+":") {
 		w.Errorf("%s: does not get through the node: %q, %v", who, ip, err)
 	}
 }
@@ -321,7 +324,7 @@ func TestHopium(t *testing.T) {
 	w := setup(t)
 	w.serve()
 	a, ctx := w.app, t.Context()
-	address := os.Getenv("HOPIUM_NODE")
+	address := nodes()[0]
 
 	id, err := a.AddServer(ctx, app.NewServer{Name: "Warsaw", Address: address, Entries: []app.NewEntry{{Fields: map[string]string{"site": site}}}})
 	w.ok(err)

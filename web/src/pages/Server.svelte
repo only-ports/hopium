@@ -15,6 +15,7 @@
   import { Task } from "../task.svelte.ts";
   import { t, words } from "../words.svelte.ts";
   import EntryDialog from "./EntryDialog.svelte";
+  import Exits from "./Exits.svelte";
   import PhoneNotice from "./PhoneNotice.svelte";
   import PlanDialog from "./PlanDialog.svelte";
 
@@ -23,7 +24,7 @@
   const server = $derived(fleet.server(id)!);
   const look = $derived(server.look);
   const job = $derived(server.job);
-  const isBusy = $derived(job?.state === "running");
+  const isBusy = $derived(job?.state === "running" || job?.state === "queued");
   const isLooking = $derived(!!fleet.looking[id]);
   const known = $derived(look?.problems.find((p) => p.code === "host-key-changed")?.values?.key);
   /** Nobody gets in while the firewall is closed, so this comes before everything else. */
@@ -149,7 +150,7 @@
         <button class="button primary" type="button" disabled={starting.busy} onclick={install}>{job?.state === "failed" ? t("retry") : t("new.install")}</button>
       </section>
       <Problems list={starting.problems} />
-    {:else if isWaiting(look)}
+    {:else if isWaiting(look) && !fleet.state?.waiting.some((w) => w.server === id)}
       <section class="notice">
         <div><h2 class="block-title">{t("server.changes", { count: look!.plan!.changes.length })}</h2><p class="muted small">{t("server.changesAbout")}</p></div>
         <button class="button primary" type="button" onclick={() => (isPlanOpen = true)}>{t("server.see")}</button>
@@ -159,7 +160,7 @@
         <div><h2 class="block-title">{t("server.closed")}</h2><p class="muted small">{words.problem(closed)}</p></div>
         <button class="button primary" type="button" disabled={improving.busy} aria-busy={isImproving(closed.code)} onclick={() => improve(closed.code)}>{#if isImproving(closed.code)}<Icon name="loader" />{/if}{t("server.openPorts")}</button>
       </section>
-    {:else if look?.state === "works" && !fleet.profiles.some((p) => p.used)}
+    {:else if look?.state === "works" && !fleet.profiles.some((p) => p.connected)}
       <PhoneNotice />
     {/if}
     <Problems list={improving.problems} />
@@ -178,6 +179,8 @@
       {/each}
     </ul>
   </Section>
+
+  <Exits {server} />
 
   {#if advice.length && !isBusy}
     <Section title={t("server.advice")} isFlush>

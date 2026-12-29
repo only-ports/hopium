@@ -89,6 +89,11 @@ func (s Seed) Profile(node, entry, profile, route string, revision, phone int) S
 	return Scope{s, []string{"profile", node, entry, profile, route, strconv.Itoa(revision), strconv.Itoa(phone)}}
 }
 
+// Link is for the keys of another node at an entry, one set for every way traffic goes on from here.
+func (s Seed) Link(node, entry, from, way string, revision int) Scope {
+	return Scope{s, []string{"link", node, entry, from, way, strconv.Itoa(revision)}}
+}
+
 // The kind is a part of the label: a public key must not share a byte with a secret one.
 func (s Scope) bytes(kind, name string, more ...string) []byte {
 	label, _ := json.Marshal(slices.Concat(s.label, []string{kind, name}, more))

@@ -44,6 +44,11 @@ new list while at least one of the old entries still works. Links that were give
 
 [How an app asks](list.md) is for those who write one.
 
+## What a server knows about the others
+
+A server in the middle of a route has a key for the entry of the next one, and the next one knows only that server and what to
+do with its traffic: no routes, no people. Logins of exits lie on the servers that use them.
+
 ## What restarts and what does not
 
 Adding and removing people, new keys and end dates work in the running programs. Everything else restarts Xray, the gate or

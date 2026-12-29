@@ -109,8 +109,8 @@ func (a *App) lists(f *fleet.Fleet, n *fleet.Node) (map[string]gateconfig.List, 
 			continue
 		}
 		list := gateconfig.List{ID: u.Profile.ID + "@" + hex.EncodeToString(mark[:6]), Title: u.Profile.Title(), Servers: []gateconfig.Server{}}
-		if !u.Profile.Until.IsZero() {
-			list.Until = u.Profile.Until.Format(time.DateOnly)
+		if until := f.UntilOf(u.Profile); !until.IsZero() {
+			list.Until = until.Format(time.DateOnly)
 		}
 		for _, p := range all {
 			if list.Servers, err = a.listOf(list.Servers, p, u.Profile.ID); err != nil {
@@ -133,7 +133,7 @@ func (a *App) listOf(to []gateconfig.Server, at place, id string) ([]gateconfig.
 		return nil, err
 	}
 	for _, w := range ways {
-		if at.in.First(w.use.Route) != at.node {
+		if w.Node != at.node {
 			continue
 		}
 		s := gateconfig.Server{ID: at.node.ID + "/" + w.Entry.ID + "/" + w.use.Route.ID, Title: w.Title}
@@ -184,6 +184,7 @@ func (a *App) spread(ctx context.Context, except ...string) {
 			a.say("%s", problem.New("lists-wait", "node", n.Title()).Text())
 		}
 	}
+	a.settle()
 }
 
 func (a *App) renew(ctx context.Context, n *fleet.Node) error {

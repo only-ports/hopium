@@ -1,11 +1,15 @@
 <!-- What needs attention, then everything at a glance. -->
 <script lang="ts">
-  import type { Server } from "../api.ts";
-  import { accessOf, fleet, healthOf, isBlocking, isWaiting } from "../fleet.svelte.ts";
+  import type { Server, Traffic as Counted } from "../api.ts";
+  import { call } from "../call.ts";
+  import { fleet, healthOf, isBlocking, isWaiting } from "../fleet.svelte.ts";
+  import Network from "../overview/Network.svelte";
+  import Traffic from "../overview/Traffic.svelte";
   import Icon from "../parts/Icon.svelte";
   import Page from "../parts/Page.svelte";
   import Section from "../parts/Section.svelte";
-  import Status from "../parts/Status.svelte";
+  import { session } from "../session.svelte.ts";
+  import { Task } from "../task.svelte.ts";
   import { t, words } from "../words.svelte.ts";
   import NoServers from "./NoServers.svelte";
   import PhoneNotice from "./PhoneNotice.svelte";
@@ -20,8 +24,20 @@
     return isWaiting(look) ? t("server.changes", { count: look!.plan!.changes.length }) : "";
   }
 
+  const loading = new Task();
+  let days = $state(30);
+  let traffic = $state.raw<Counted>();
+  $effect(() => {
+    const query = { days: String(days) };
+    void fleet.state;
+    void loading.run(() => call("GET /traffic", { query })).then((done) => done && (traffic = done.value));
+  });
+
+  /** A copy that is too old is worth a line, but only for somebody who has set the copies up. */
+  const isBackupOld = $derived(!!fleet.state?.backup && Date.now() / 1000 + session.ahead - fleet.state.backup > 2 * 86400);
+
   /** Until somebody has connected for the first time, the first run is not over. */
-  const isNobodyIn = $derived(!fleet.profiles.some((p) => p.used) && fleet.servers.some((s) => healthOf(s).level === "good"));
+  const isNobodyIn = $derived(!fleet.profiles.some((p) => p.connected) && fleet.servers.some((s) => healthOf(s).level === "good"));
 </script>
 
 <Page title={t("overview.title")}>
@@ -29,24 +45,18 @@
     <NoServers />
   {:else}
     {#if isNobodyIn}<PhoneNotice />{/if}
-    {#if ill.length}
+    {#if ill.length || isBackupOld}
       <Section title={t("overview.attention")} isFlush>
         <ul class="rows">
           {#each ill as server (server.id)}
             <li><a class="row" href="/servers/{server.id}"><span class="row-main"><span class="row-title">{server.name}</span><span class="row-note">{reasonOf(server)}</span></span><Icon name="right" /></a></li>
           {/each}
+          {#if isBackupOld}<li><a class="row" href="/settings"><span class="row-main row-title">{t("backups.old")}</span><Icon name="right" /></a></li>{/if}
         </ul>
       </Section>
     {/if}
+    {#if !isNobodyIn}<Traffic {traffic} {days} onchange={(d) => (days = d)} />{/if}
+    {#if fleet.servers.length > 1}<Network {traffic} />{/if}
     <Section title={t("servers.title")} isFlush><ServerRows /></Section>
-    {#if fleet.profiles.length}
-      <Section title={t("access.title")} isFlush>
-        <ul class="rows">
-          {#each fleet.profiles as profile (profile.id)}
-            <li><a class="row" href="/access/{profile.id}"><span class="row-main"><span class="row-title">{profile.name}</span></span><Status health={accessOf(profile)} /><Icon name="right" /></a></li>
-          {/each}
-        </ul>
-      </Section>
-    {/if}
   {/if}
 </Page>

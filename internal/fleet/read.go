@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,8 +22,12 @@ var (
 	idPattern   = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	linePattern = regexp.MustCompile(`line (\d+)`)
 	hostPattern = regexp.MustCompile(`^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z0-9-]*[a-zA-Z][a-zA-Z0-9-]*$`)
+	listPattern = regexp.MustCompile(`^!?[a-zA-Z0-9_-]+(@!?[a-zA-Z0-9_-]+)?$`)
 	keyPattern  = regexp.MustCompile(`^SHA256:[A-Za-z0-9+/]{43}$`)
 )
+
+// Names of sites, also with letters of any alphabet and an underscore.
+var domainPattern = regexp.MustCompile(`^[\p{L}\p{N}_]([\p{L}\p{N}\p{M}_-]*[\p{L}\p{N}\p{M}_])?(\.[\p{L}\p{N}_]([\p{L}\p{N}\p{M}_-]*[\p{L}\p{N}\p{M}_])?)*$`)
 
 const maxID = 40
 
@@ -239,6 +244,68 @@ func (r *reader) list(to *[]string) func(*yaml.Node) {
 	}
 }
 
+// target are the fields that say what to do with traffic.
+func (r *reader) target(to *Target) fields {
+	return fields{"block": r.flag(&to.Block), "leave": r.text(&to.Leave), "exit": r.text(&to.Exit)}
+}
+
+// rules reads rules in order. A route may name sets among them.
+func (r *reader) rules(to *[]*Rule, sets bool) func(*yaml.Node) {
+	return func(n *yaml.Node) {
+		if n.Kind != yaml.SequenceNode {
+			r.bad(n, "field-not-list")
+			return
+		}
+		for _, c := range n.Content {
+			x := &Rule{Line: c.Line}
+			*to = append(*to, x)
+			if sets && c.Kind == yaml.ScalarNode {
+				r.text(&x.Set)(c)
+				continue
+			}
+			known := r.target(&x.Target)
+			known["filter"] = r.text(&x.Filter)
+			r.object(c, known, nil)
+		}
+	}
+}
+
+var trafficPattern = regexp.MustCompile(`^(\d{1,7}(?:\.\d{1,3})?) ?(MB|GB|TB)( a month| in all)?$`)
+
+func (r *reader) traffic(to *Traffic) func(*yaml.Node) {
+	return func(n *yaml.Node) {
+		x, ok := ParseTraffic(n.Value)
+		if n.Kind != yaml.ScalarNode || !ok {
+			r.bad(n, "traffic-wrong")
+			return
+		}
+		*to = x
+	}
+}
+
+// ParseTraffic reads a limit like "100 GB a month" or "2 TB in all". A month is meant when nothing is said.
+func ParseTraffic(s string) (Traffic, bool) {
+	m := trafficPattern.FindStringSubmatch(s)
+	if m == nil {
+		return Traffic{}, false
+	}
+	amount, err := strconv.ParseFloat(m[1], 64)
+	unit := map[string]float64{"MB": 1e6, "GB": 1e9, "TB": 1e12}[m[2]]
+	return Traffic{int64(amount * unit), m[3] == " in all"}, err == nil && amount > 0
+}
+
+// String writes a limit so that ParseTraffic reads it, or nothing.
+func (t Traffic) String() string {
+	if t.Bytes == 0 {
+		return ""
+	}
+	n, unit := float64(t.Bytes)/1e9, " GB"
+	if t.Bytes%1e12 == 0 {
+		n, unit = n/1e3, " TB"
+	}
+	return strconv.FormatFloat(n, 'f', -1, 64) + unit + map[bool]string{true: " in all", false: " a month"}[t.Once]
+}
+
 // common are the fields every object has.
 func (r *reader) common(o *Object, more fields) fields {
 	more["name"] = r.text(&o.Name)
@@ -259,8 +326,12 @@ func (r *reader) fleet(root *yaml.Node, f *Fleet) {
 				"address":  r.text(&n.Address),
 				"ssh":      r.text(&n.SSH),
 				"host_key": r.text(&n.HostKey),
-				"exits":    r.later("exits"),
-				"xray":     r.later("xray settings"),
+				"exits": r.each(func(id string, line int, v *yaml.Node) {
+					x := &Exit{Object: Object{ID: id, Line: line}}
+					n.Exits = append(n.Exits, x)
+					r.object(v, r.common(&x.Object, fields{"type": r.text(&x.Type), "address": r.text(&x.Address)}), nil)
+				}),
+				"xray": r.later("xray settings"),
 				"entries": r.each(func(id string, line int, v *yaml.Node) {
 					e := &Entry{Object: Object{ID: id, Line: line}, Revision: 1, Fields: map[string]Field{}}
 					n.Entries = append(n.Entries, e)
@@ -278,8 +349,21 @@ func (r *reader) fleet(root *yaml.Node, f *Fleet) {
 				}),
 			}), nil)
 		}),
-		"filters":   r.later("filters"),
-		"rule_sets": r.later("rules"),
+		"filters": r.each(func(id string, line int, v *yaml.Node) {
+			x := &Filter{Object: Object{ID: id, Line: line}}
+			f.Filters = append(f.Filters, x)
+			r.object(v, r.common(&x.Object, fields{
+				"sites":     r.list(&x.Sites),
+				"addresses": r.list(&x.Addresses),
+				"file":      r.text(&x.File),
+				"url":       r.text(&x.URL),
+			}), nil)
+		}),
+		"rule_sets": r.each(func(id string, line int, v *yaml.Node) {
+			x := &RuleSet{Object: Object{ID: id, Line: line}}
+			f.RuleSets = append(f.RuleSets, x)
+			r.object(v, r.common(&x.Object, fields{"rules": r.rules(&x.Rules, false)}), nil)
+		}),
 		"routes": r.each(func(id string, line int, v *yaml.Node) {
 			x := &Route{Object: Object{ID: id, Line: line}}
 			f.Routes = append(f.Routes, x)
@@ -298,8 +382,8 @@ func (r *reader) fleet(root *yaml.Node, f *Fleet) {
 					}
 				},
 				"number": r.number(&x.Number, 1, MaxRoute),
-				"rules":  r.later("rules"),
-				"exit":   r.later("exits"),
+				"rules":  r.rules(&x.Rules, true),
+				"rest":   func(n *yaml.Node) { r.object(n, r.target(&x.Rest), nil) },
 			}), nil)
 		}),
 		"groups": r.each(func(id string, line int, v *yaml.Node) {
@@ -307,8 +391,8 @@ func (r *reader) fleet(root *yaml.Node, f *Fleet) {
 			f.Groups = append(f.Groups, g)
 			r.object(v, r.common(&g.Object, fields{
 				"routes":  r.list(&g.Routes),
-				"traffic": r.later("traffic limits"),
-				"until":   r.later("a date for a whole group"),
+				"traffic": r.traffic(&g.Traffic),
+				"until":   r.date(&g.Until),
 			}), nil)
 		}),
 		"profiles": r.each(func(id string, line int, v *yaml.Node) {
@@ -318,7 +402,7 @@ func (r *reader) fleet(root *yaml.Node, f *Fleet) {
 				"group":    r.text(&p.Group),
 				"routes":   r.list(&p.Routes),
 				"until":    r.date(&p.Until),
-				"traffic":  r.later("traffic limits"),
+				"traffic":  r.traffic(&p.Traffic),
 				"revision": r.number(&p.Revision, 1, 1<<30),
 				"number":   r.number(&p.Number, 1, MaxProfile),
 
@@ -366,25 +450,74 @@ func (r *reader) check(f *Fleet) {
 			}
 		}
 	}
+	exits := map[string]string{}
+	for _, n := range f.Nodes {
+		if n.ID == First || n.ID == Last {
+			r.at(n.Line, "node-word", "id", n.ID)
+		}
+		for _, x := range n.Exits {
+			if other := exits[x.ID]; other != "" {
+				r.at(x.Line, "exit-twice", "id", x.ID, "node", other)
+			}
+			exits[x.ID] = n.Title()
+			if !slices.Contains(ExitTypes, x.Type) {
+				r.at(x.Line, "exit-type", "exit", x.Title(), "known", strings.Join(ExitTypes, ", "))
+			} else if !x.fits() && x.Type == ExitAddress {
+				r.at(x.Line, "exit-address-own", "exit", x.Title())
+			} else if !x.fits() {
+				r.at(x.Line, "exit-address-proxy", "exit", x.Title())
+			}
+		}
+	}
+	for _, x := range f.Filters {
+		r.filter(x)
+	}
+	for _, x := range f.RuleSets {
+		for _, one := range x.Rules {
+			r.rule(f, one, x.Title())
+		}
+	}
 	routeNumbers, numbers := map[int]string{}, map[int]string{}
 	for _, x := range f.Routes {
+		seen := map[string]bool{}
 		if len(x.Places) == 0 || len(x.Places[0]) == 0 {
 			r.at(x.Line, "route-empty", "route", x.Title())
 			continue
 		}
 		for _, place := range x.Places {
+			if len(place) == 0 {
+				r.at(x.Line, "route-empty", "route", x.Title())
+			}
 			for _, id := range place {
 				if f.Node(id) == nil {
 					r.at(x.Line, "route-node", "route", x.Title(), "id", id)
+				} else if seen[id] {
+					r.at(x.Line, "route-node-twice", "route", x.Title(), "node", f.Node(id).Title())
 				}
-			}
-			if len(place) > 1 {
-				r.at(x.Line, "not-built-yet", "what", "spare nodes at a place")
+				seen[id] = true
 			}
 		}
-		if len(x.Places) > 1 {
-			r.at(x.Line, "not-built-yet", "what", "routes through several nodes")
+		for _, one := range x.Rules {
+			some, set := []*Rule{one}, ""
+			if one.Set != "" {
+				s := f.RuleSet(one.Set)
+				if s == nil {
+					r.at(one.Line, "rule-set-unknown", "route", x.Title(), "id", one.Set)
+					continue
+				}
+				some, set = s.Rules, s.Title()
+			}
+			for _, one := range some {
+				if set == "" {
+					r.rule(f, one, x.Title())
+				}
+				r.reach(f, x, one.Target, one.Line)
+			}
 		}
+		if t := x.Rest; t.Block && (t.Leave != "" || t.Exit != "") || t.Leave != "" && t.Exit != "" {
+			r.at(x.Line, "rule-action", "who", x.Title())
+		}
+		r.reach(f, x, x.Rest, x.Line)
 		r.taken(routeNumbers, x.Number, x.ID, x.Line)
 	}
 	for _, g := range f.Groups {
@@ -407,6 +540,114 @@ func (r *reader) check(f *Fleet) {
 		}
 		r.taken(numbers, x.Number, x.ID, x.Line)
 	}
+}
+
+func (x *Exit) fits() bool {
+	if x.Type == ExitAddress {
+		_, err := netip.ParseAddr(x.Address)
+		return err == nil
+	}
+	host, port, err := net.SplitHostPort(x.Address)
+	n, bad := strconv.ParseUint(port, 10, 16)
+	return err == nil && bad == nil && n > 0 && (IsHost(host) || host == "localhost")
+}
+
+func (r *reader) filter(x *Filter) {
+	for _, s := range x.Sites {
+		if !IsSite(s) {
+			r.at(x.Line, "filter-site", "filter", x.Title(), "text", s)
+		}
+	}
+	for _, s := range x.Addresses {
+		if !IsNetwork(s) {
+			r.at(x.Line, "filter-address", "filter", x.Title(), "text", s)
+		}
+	}
+	if x.File != "" && !filepath.IsLocal(x.File) {
+		r.at(x.Line, "filter-file", "filter", x.Title(), "path", x.File)
+	}
+	if u, err := url.Parse(x.URL); x.URL != "" && (err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http") {
+		r.at(x.Line, "filter-url", "filter", x.Title())
+	}
+	if x.File != "" && x.URL != "" {
+		r.at(x.Line, "filter-two", "filter", x.Title())
+	}
+}
+
+// rule checks a rule without a route.
+func (r *reader) rule(f *Fleet, x *Rule, who string) {
+	switch {
+	case x.Filter == "":
+		r.at(x.Line, "rule-filter", "who", who)
+	case f.Filter(x.Filter) == nil:
+		r.at(x.Line, "filter-unknown", "who", who, "id", x.Filter)
+	}
+	said := 0
+	for _, is := range []bool{x.Target.Block, x.Target.Leave != "", x.Target.Exit != ""} {
+		if is {
+			said++
+		}
+	}
+	if said != 1 {
+		r.at(x.Line, "rule-action", "who", who)
+	}
+}
+
+// reach checks that a route leads to where a rule sends traffic.
+func (r *reader) reach(f *Fleet, x *Route, t Target, line int) {
+	node := t.Leave
+	if t.Exit != "" {
+		_, n := f.Exit(t.Exit)
+		if n == nil {
+			r.at(line, "exit-unknown", "id", t.Exit)
+			return
+		}
+		node = n.ID
+	}
+	if node == "" || node == First || node == Last {
+		return
+	}
+	if n := f.Node(node); n == nil {
+		r.at(line, "route-node", "route", x.Title(), "id", node)
+	} else if x.At(node) < 0 {
+		r.at(line, "rule-place", "route", x.Title(), "node", n.Title())
+	}
+}
+
+// IsSite tells if s can stand among the sites of a filter.
+func IsSite(s string) bool {
+	kind, rest, found := strings.Cut(s, ":")
+	switch {
+	case !found:
+		return IsDomain(s)
+	case kind == "full", kind == "domain":
+		return IsDomain(rest)
+	case kind == "keyword":
+		return rest != "" && !strings.ContainsAny(rest, " /")
+	case kind == "geosite":
+		return listPattern.MatchString(rest)
+	case kind == "regexp":
+		_, err := regexp.Compile(rest)
+		return err == nil && rest != ""
+	}
+	return false
+}
+
+// IsDomain tells if s is a name in DNS, also one without a dot like "org".
+func IsDomain(s string) bool {
+	return len(s) <= 253 && domainPattern.MatchString(s)
+}
+
+// IsNetwork tells if s can stand among the addresses of a filter.
+func IsNetwork(s string) bool {
+	if name, ok := strings.CutPrefix(s, "geoip:"); ok {
+		return listPattern.MatchString(name)
+	}
+	_, err := netip.ParsePrefix(s)
+	if err != nil {
+		_, err = netip.ParseAddr(s)
+	}
+	return err == nil
 }
 
 func (r *reader) routes(f *Fleet, ids []string, who string, line int) {

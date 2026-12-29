@@ -21,7 +21,7 @@
   let title = $state("");
   let system = $state<Store["system"]>(/iPhone|iPad|Mac/.test(navigator.userAgent) ? "iphone" : "android");
   // svelte-ignore state_referenced_locally
-  let isIn = $state(profile.used);
+  let isIn = $state(profile.connected);
 
   // Without an app for the phone there is nothing to begin with.
   void loading.run(() => call("GET /profiles/{id}/links", { id })).then((done) => {

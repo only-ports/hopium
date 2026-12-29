@@ -65,9 +65,17 @@ func New(pace time.Duration) *World {
 // Use puts the world in the place of the internet.
 func (w *World) Use(a *app.App) {
 	a.Connect, a.Dial = w.connect, w.dial
+	a.Data = func(ctx context.Context, _, name string) ([]byte, error) { return lists[name], nil }
 	a.Programs = func(ctx context.Context, arch string) (xray, gate []byte, err error) {
 		return []byte("xray"), []byte("gate"), wait(ctx, 2*w.Pace)
 	}
+}
+
+// lists stand for the ones that come with Xray, two names in each.
+var lists = map[string][]byte{
+	"geosite.dat": []byte("\n\x1a\n\x07YOUTUBE\x12\x0f\x08\x02\x12\x0byoutube.com" +
+		"\n\x1f\n\x10CATEGORY-ADS-ALL\x12\x0b\x08\x02\x12\x07ads.com"),
+	"geoip.dat": []byte("\n\x10\n\x04TEST\x12\x08\n\x04\xcb\x00\x71\x00\x10\x18"),
 }
 
 // Key is the fingerprint of every server here.
@@ -196,7 +204,13 @@ func (m *machine) look(paths []string) string {
 	say("UNIT hopium-node-xray.service", state, pids[0])
 	say("UNIT hopium-node-gate.service", state, pids[1])
 	list := paths[0]
-	for _, name := range paths[2:] {
+	names := slices.Clone(paths[2:])
+	for name := range m.files {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
 		sum := "-"
 		if text, ok := m.files[name]; ok {
 			h := sha256.Sum256([]byte(text))
@@ -280,6 +294,7 @@ func (m *machine) traffic() string {
 			ID     string
 			Routes []string
 		}
+		Links []struct{ From string }
 	}
 	for name, text := range m.files {
 		if path.Base(name) == "node.json" {
@@ -292,8 +307,15 @@ func (m *machine) traffic() string {
 			m.seen[p.ID] = time.Now()
 		}
 		if time.Since(m.seen[p.ID]) >= 12*m.pace {
-			out = append(out, row{"user>>>" + p.ID + "|" + p.Routes[0] + ">>>traffic>>>downlink", 48_213 + int64(len(p.ID))})
+			// Everybody has a pace of their own, from 20 to 420 KB a second.
+			pace := 20_000 + 25_000*int64(p.ID[len(p.ID)-1]%17)
+			for i, route := range p.Routes {
+				out = append(out, row{"user>>>" + p.ID + "|" + route + ">>>traffic>>>downlink", 48_213 + pace*int64(time.Since(m.seen[p.ID]).Seconds())/int64(i+1)})
+			}
 		}
+	}
+	for _, l := range list.Links {
+		out = append(out, row{"user>>>link:" + l.From + ">demo>>>traffic>>>downlink", 90_000 * int64(time.Since(m.met).Seconds())})
 	}
 	text, _ := json.Marshal(map[string]any{"stat": out})
 	return string(text)

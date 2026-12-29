@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 
@@ -21,4 +22,22 @@ func (p *Panel) Mismatch() (out []string) {
 		out = append(out, "a call is not in api.Calls")
 	}
 	return out
+}
+
+// Tend is one round of Watch.
+func (p *Panel) Tend(ctx context.Context) { p.tend(ctx) }
+
+// Daily is what Watch does once a day.
+func (p *Panel) Daily(ctx context.Context) { p.daily(ctx) }
+
+// Count writes down traffic as if a server had told it.
+func (p *Panel) Count(server string, counters map[string]int64) error {
+	return p.store.AddTraffic(p.Now(), server, counters)
+}
+
+// UseTelegram sends the calls to another address until the returned function is called.
+func UseTelegram(address string) func() {
+	was := telegramAPI
+	telegramAPI = address
+	return func() { telegramAPI = was }
 }

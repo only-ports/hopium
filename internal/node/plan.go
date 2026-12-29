@@ -19,8 +19,9 @@ var files embed.FS
 // Wanted is what a node should become.
 type Wanted struct {
 	Config      *Config
-	Description []byte // that the config was made from
-	Xray, Gate  []byte // programs for the processor of the node
+	Description []byte            // that the config was made from
+	Xray, Gate  []byte            // programs for the processor of the node
+	Data        map[string][]byte // the files that Config.Data names
 }
 
 type file struct {
@@ -48,7 +49,7 @@ type Plan struct {
 // Change is a line of a plan.
 type Change struct {
 	Action  Action
-	Kind    string // program, settings, keys, lists, entry, route or profile
+	Kind    string // program, settings, keys, lists, entry, route, link or profile
 	Name    string
 	Port    int              // of an entry
 	Details []*problem.Error // what exactly, codes like those of problems
@@ -124,6 +125,9 @@ func Make(n *fleet.Node, s *State, w Wanted) (*Plan, error) {
 		{path: xrayConfig, mode: 0o640, data: w.Config.Xray}, {path: gateConfig, mode: 0o640, data: w.Config.Gate},
 		{path: listFile, mode: 0o600, data: render(list)}, {path: description, mode: 0o600, data: w.Description},
 	}
+	for _, name := range w.Config.Data {
+		p.want = append(p.want, file{path: libDir + name, mode: 0o644, data: w.Data[name]})
+	}
 	fresh := map[string]bool{}
 	for i := range p.want {
 		f := &p.want[i]
@@ -135,7 +139,8 @@ func Make(n *fleet.Node, s *State, w Wanted) (*Plan, error) {
 	for _, u := range []struct{ unit, program, was, now string }{
 		{xrayUnit, xrayBinary, was.XrayShape, list.XrayShape}, {gateUnit, gateBinary, was.GateShape, list.GateShape},
 	} {
-		if fresh[u.program] || fresh[unitDir+u.unit] || u.was != u.now || !s.Units[u.unit].Active {
+		if u.unit == xrayUnit && slices.ContainsFunc(w.Config.Data, func(name string) bool { return fresh[libDir+name] }) ||
+			fresh[u.program] || fresh[unitDir+u.unit] || u.was != u.now || !s.Units[u.unit].Active {
 			p.Restart = append(p.Restart, u.unit)
 		}
 	}
@@ -192,13 +197,33 @@ func quiet(p *Plan, fresh map[string]bool, s *State, now *List) []Change {
 	return out // records of what belongs to other nodes are renewed together with the next real change
 }
 
+// Compare tells what changes at a node between two configs and how many profiles lose the connection for a moment.
+func Compare(was, now *Config) ([]Change, int) {
+	out := compare(&was.List, &now.List)
+	isRestart := was.List.XrayShape != now.List.XrayShape || was.List.GateShape != now.List.GateShape
+	switch {
+	case len(out) > 0:
+	case isRestart:
+		out = []Change{{Alter, "settings", "", 0, about("plan-settings")}}
+	case string(was.Xray) != string(now.Xray) || string(was.Gate) != string(now.Gate):
+		out = []Change{{Alter, "keys", "", 0, about("plan-keys")}}
+	}
+	if isRestart {
+		return out, len(was.List.Profiles)
+	}
+	return out, 0
+}
+
 func compare(was, now *List) []Change {
 	var out []Change
 	out = append(out, differ(was.Entries, now.Entries, func(e ListEntry) string { return e.ID },
 		func(e ListEntry) Change { return Change{Kind: "entry", Name: e.Protocol, Port: e.Port.Port} }, alteredEntry)...)
 	out = append(out, differ(was.Routes, now.Routes, func(r ListRoute) string { return r.ID },
 		func(r ListRoute) Change { return Change{Kind: "route", Name: cmp.Or(r.Name, r.ID)} },
-		func(a, b ListRoute) []*problem.Error { return nil })...)
+		alteredRoute)...)
+	out = append(out, differ(was.Links, now.Links, func(l ListLink) string { return l.From },
+		func(l ListLink) Change { return Change{Kind: "link", Name: cmp.Or(l.Name, l.From)} },
+		func(a, b ListLink) []*problem.Error { return nil })...)
 	return append(out, differ(was.Profiles, now.Profiles, func(p ListProfile) string { return p.ID },
 		func(p ListProfile) Change {
 			c := Change{Kind: "profile", Name: cmp.Or(p.Name, p.ID)}
@@ -221,6 +246,21 @@ func alteredEntry(a, b ListEntry) []*problem.Error {
 	return nil
 }
 
+func alteredRoute(a, b ListRoute) []*problem.Error {
+	var out []*problem.Error
+	if a.Way != b.Way {
+		if b.Way == "" {
+			out = append(out, problem.New("plan-way-here"))
+		} else {
+			out = append(out, problem.New("plan-way", "way", b.Way))
+		}
+	}
+	if a.Rules != b.Rules {
+		out = append(out, problem.New("plan-rules"))
+	}
+	return out
+}
+
 func alteredProfile(a, b ListProfile) []*problem.Error {
 	var out []*problem.Error
 	if a.Revision != b.Revision {
@@ -235,6 +275,9 @@ func alteredProfile(a, b ListProfile) []*problem.Error {
 		out = append(out, problem.New("plan-no-end"))
 	default:
 		out = append(out, problem.New("plan-until", "date", b.Until))
+	}
+	if a.Spent != b.Spent {
+		out = append(out, problem.New(map[bool]string{true: "plan-spent", false: "plan-not-spent"}[b.Spent]))
 	}
 	if a.Name != b.Name {
 		out = append(out, problem.New("plan-name", "name", cmp.Or(a.Name, a.ID)))

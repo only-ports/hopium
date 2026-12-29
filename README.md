@@ -7,10 +7,12 @@ installs Xray and its own gate on the servers over SSH. Nothing of the panel run
   connections, because some networks stop a server that gets many. The plain one is there for apps without XHTTP.
 - **[Placebo](https://github.com/only-ports/placebo)** looks like a browser on an ordinary site and opens new sites fast.
 - **AmneziaWG** is a VPN over UDP, a spare way in where a network cuts what goes over TCP.
+- **[Routes](docs/routes.md)** go through one server or several, with spare ones and rules for sites.
+- Groups with common routes, limits of traffic and end dates.
 - People come and go without a restart: nobody else loses a connection.
 - A change that does not start is taken back, the server stays as it was.
 
-This is an early version. It has no chains of servers and no rules for sites yet.
+This is an early version.
 
 ## Start
 
@@ -69,9 +71,16 @@ The whole way on a real system, from an empty server to its removal, runs in Doc
 ./internal/e2e/run.sh debian:12
 ```
 
+Routes through three servers have a run of their own:
+
+```bash
+./internal/e2e/run.sh debian:12 TestRoutes
+```
+
 ## More
 
 - [The panel in the browser](docs/panel.md)
+- [Routes and rules](docs/routes.md)
 - [Every field of the file](hopium.example.yaml)
 - [What Hopium does on a server](docs/server.md)
 - [How to describe a protocol](docs/modules.md)

@@ -31,10 +31,6 @@ nodes:
         port: 443 # over UDP, so it does not meet the one above
         dns: 1.1.1.1
         mtu: 1280
-    exits:
-      office-5r7t:
-        type: socks
-        address: 127.0.0.1:1080
 
   paris-9k3w:
     name: Paris
@@ -43,26 +39,42 @@ nodes:
       vless-6h2p:
         protocol: vless
         port: 443
+        site: www.example.org # other servers come in here too
+      vless-xhttp-4j8s:
+        protocol: vless-xhttp
+        port: 8443
         site: www.example.org
         off: true # keys and settings stay
+    exits: # ways out besides its own address
+      office-5r7t:
+        name: Office
+        type: socks # or http, or address for one more IP address of this server
+        address: 127.0.0.1:1080 # logins of proxies lie among the secrets
+
+  oslo-2n7b:
+    name: Oslo
+    address: 203.0.113.30
+    entries:
+      vless-9x3e: {protocol: vless, port: 443, site: www.example.net}
 
 filters:
   video-1b8n:
     name: Video
-    sites: [example.net, "full:www.example.com"]
+    sites: [example.net, "full:www.example.com", "geosite:youtube"] # with everything under it, one name, a list of Xray
     addresses: [198.51.100.0/24]
   ads-7m4q:
     name: Advertising
-    file: ads.txt
+    url: https://example.com/ads.txt # looked at once a day
+  work-9d2c:
+    name: Work
+    file: work.txt # next to this file, one site or address in a line
 
 rule_sets:
   usual-3v6c:
     name: Usual
-    rules:
-      - filter: ads-7m4q
-        block: true
-      - filter: video-1b8n
-        leave: warsaw-4f2k
+    rules: # the first that fits counts
+      - {filter: ads-7m4q, block: true}
+      - {filter: video-1b8n, leave: first} # or last, or a server of the route
 
 routes:
   home-2x5j:
@@ -70,16 +82,20 @@ routes:
     places: [warsaw-4f2k]
   far-8w1z:
     name: Far
-    places: # one or several nodes at each, the first that works
+    places: # one or several servers at each, the first that works
       - warsaw-4f2k
-      - [paris-9k3w]
-    rules: [usual-3v6c]
-    exit: office-5r7t
+      - [paris-9k3w, oslo-2n7b]
+    rules:
+      - usual-3v6c # a whole set
+      - {filter: work-9d2c, exit: office-5r7t}
+    rest: {leave: last} # everything else, this is what happens without the line too
 
 groups:
   family-4t9d:
     name: Family
-    routes: [home-2x5j]
+    routes: [home-2x5j, far-8w1z]
+    until: 2027-12-31 # for everybody who has no date of their own
+    traffic: 500 GB a month # for all of them together, or "2 TB in all"
 
 profiles:
   anna-7k3f:
@@ -91,7 +107,7 @@ profiles:
   router-5c2s:
     name: Router
     routes: [home-2x5j] # instead of those of a group
-    traffic: 100 GB
+    traffic: 100 GB a month
     off: true
     revision: 3 # of the keys, written by "hopium replace-keys"
     number: 2

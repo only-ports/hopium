@@ -13,7 +13,7 @@
   async function connect() {
     let id = fleet.profiles[0]?.id;
     if (!id) {
-      const done = await task.run(() => call("POST /profiles", { body: { name: t("names.me"), group: fleet.state!.groups[0].id, until: "" } }));
+      const done = await task.run(() => call("POST /profiles", { body: { name: t("names.me"), group: fleet.state!.groups[0].id, until: "", traffic: "" } }));
       if (!done) return;
       id = done.value.id;
       await fleet.load();

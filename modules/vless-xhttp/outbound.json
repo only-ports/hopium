@@ -1,0 +1,19 @@
+{
+  "protocol": "vless",
+  "settings": {"vnext": [{"address": {{json .Address}}, "port": {{.Port}}, "users": [
+    {"id": {{json .Profile.id}}, "encryption": "none"}
+  ]}]},
+  "streamSettings": {
+    "network": "xhttp",
+    "xhttpSettings": {"path": "/", "mode": "auto", "extra": {
+      "xmux": {"maxConnections": 4, "hMaxRequestTimes": "600-900", "hMaxReusableSecs": "1800-3000"}
+    }},
+    "security": "reality",
+    "realitySettings": {
+      "serverName": {{json .Fields.site}},
+      "fingerprint": {{json .Fields.fingerprint}},
+      "publicKey": {{json .Entry.reality.public}},
+      "shortId": {{json .Entry.short_id}}
+    }
+  }
+}

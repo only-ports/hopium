@@ -1,18 +1,23 @@
 #!/bin/sh
 # Tries Hopium in containers: a clean system with systemd as the node, another one as the machine of the owner and
-# the internet. Needs Docker. Nothing is opened on this machine. Usage: run.sh [debian:12]
+# the internet. Needs Docker. Nothing is opened on this machine. Usage: run.sh [debian:12 [TestRoutes]]
 set -eu
 cd "$(dirname "$0")/../.."
 image=${1:-debian:12}
+test=${2:-TestHopium}
+nodes=node
+[ "$test" != TestRoutes ] || nodes="node node2 node3"
 arch=$(docker info --format '{{.Architecture}}')
 case $arch in
     aarch64 | arm64) goarch=arm64 zip=Xray-linux-arm64-v8a.zip ;;
     *) goarch=amd64 zip=Xray-linux-64.zip ;;
 esac
 VERSION="test" ./build.sh > /dev/null
-name=hopium-e2e-$(echo "$image" | tr -c 'a-z0-9\n' '-')
+name=hopium-e2e-$(echo "$image-$test" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-')
+all="$name-owner"
+for n in $nodes; do all="$all $name-$n"; done
 work=$(pwd)/build/$name
-docker rm -f "$name-node" "$name-owner" > /dev/null 2>&1 || true
+docker rm -f $all > /dev/null 2>&1 || true
 rm -rf "$work"
 mkdir -p "$work/fleet/cache"
 CGO_ENABLED=0 GOOS=linux GOARCH=$goarch go build -o "$work/hopium" ./cmd/hopium
@@ -31,13 +36,25 @@ CMD ["/sbin/init"]
 EOF
 # The addresses look public to the rules of a node. Two runs at once may both try to create the network.
 docker network create --subnet 203.0.113.0/24 hopium-e2e > /dev/null 2>&1 || docker network inspect hopium-e2e > /dev/null
-trap 'docker rm -f "$name-node" "$name-owner" > /dev/null 2>&1; rm -rf "$work"' EXIT
-docker run -d --name "$name-node" --network hopium-e2e --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp "$name" > /dev/null
-docker run -d --name "$name-owner" --network hopium-e2e --network-alias site.example.com -v "$work:/work" -w /work -e HOPIUM_DIR=/work/fleet \
-    -e HOPIUM_XRAY=/work/xray -e "HOPIUM_NODE=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name-node")" "$name" sleep 3600 > /dev/null
-docker exec "$name-owner" ./hopium init | grep 'mkdir -p' | docker exec -i "$name-node" sh
-docker exec "$name-node" sh -c 'for i in $(seq 50); do ss -Hltn "sport = :22" | grep -q . && exit; sleep 0.2; done; systemctl status ssh; exit 1'
-docker exec "$name-owner" ./e2e.test -test.v -test.failfast=false -test.timeout 5m || {
-    docker exec "$name-node" journalctl -u hopium-node-xray -u hopium-node-gate -n 40 --no-pager -o cat
+trap 'docker rm -f $all > /dev/null 2>&1; rm -rf "$work"' EXIT
+addresses=
+for n in $nodes; do
+    docker run -d --name "$name-$n" --network hopium-e2e --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp "$name" > /dev/null
+    addresses="$addresses $(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name-$n")"
+done
+docker run -d --name "$name-owner" --network hopium-e2e --add-host site.example.com:127.0.0.1 -v "$work:/work" -w /work -e HOPIUM_DIR=/work/fleet \
+    -e HOPIUM_XRAY=/work/xray -e "HOPIUM_NODES=${addresses# }" "$name" sleep 3600 > /dev/null
+owner=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name-owner")
+allow=$(docker exec "$name-owner" ./hopium init | grep 'mkdir -p')
+for n in $nodes; do
+    echo "$allow" | docker exec -i "$name-$n" sh
+    docker exec "$name-$n" sh -c "echo $owner site.example.com >> /etc/hosts"
+    docker exec "$name-$n" sh -c 'for i in $(seq 50); do ss -Hltn "sport = :22" | grep -q . && exit; sleep 0.2; done; systemctl status ssh; exit 1'
+done
+docker exec "$name-owner" ./e2e.test -test.v -test.run "^$test\$" -test.timeout 5m || {
+    for n in $nodes; do
+        echo "--- $n"
+        docker exec "$name-$n" journalctl -u hopium-node-xray -u hopium-node-gate -n 40 --no-pager -o cat
+    done
     exit 1
 }

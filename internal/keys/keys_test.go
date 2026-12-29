@@ -31,6 +31,7 @@ func TestKeysStay(t *testing.T) {
 	add("profile revision 2", testSeed.Profile("warsaw-4f2k", "vless-8c1m", "anna-7k3f", "home-2x5j", 2, 0), UUID)
 	add("profile another route", testSeed.Profile("warsaw-4f2k", "vless-8c1m", "anna-7k3f", "far-8w1z", 1, 0), UUID)
 	add("profile phone 2", testSeed.Profile("warsaw-4f2k", "vless-8c1m", "anna-7k3f", "home-2x5j", 1, 2), WireGuard)
+	add("link", testSeed.Link("warsaw-4f2k", "vless-8c1m", "paris-9k3w", "=", 1), UUID)
 	got["account"] = map[string]string{"": testSeed.Account("warsaw-4f2k", "anna-7k3f", "home-2x5j", 1)}
 	for name, n := range map[string][4]int{"address": {1, 1, 0, 1}, "address phone 2": {1, 1, 2, 1}, "address revision 2": {1, 1, 0, 2}, "address last": {16383, 63, 6, 1}} {
 		a, err := TunnelAddress(n[0], n[1], n[2], n[3])

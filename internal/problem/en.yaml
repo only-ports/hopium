@@ -27,6 +27,32 @@ entry-field-wrong: '{entry}: {field} is wrong: {hint}.'
 entry-port-taken: '{entry}: port {port}/{network} already belongs to "{other}".'
 route-empty: '{route}: a route needs at least one place with a node.'
 route-node: '{route}: there is no node "{id}".'
+route-node-twice: '{route}: {node} stands in it twice.'
+node-word: '"{id}" means a place of a route in rules, so no node may have this id.'
+exit-type: '{exit}: an exit needs a type, one of {known}.'
+exit-address-proxy: '{exit}: the address of a proxy is a host and a port, for example 127.0.0.1:1080.'
+exit-address-own: '{exit}: this has to be one more IP address of the server.'
+exit-twice: 'The exit id "{id}" stands at {node} too. Every exit needs its own one.'
+exit-unknown: 'There is no exit "{id}".'
+filter-site: '{filter}: "{text}" is not a site. Write example.org, or full:, keyword:, regexp: or geosite: in front.'
+filter-address: '{filter}: "{text}" is not an address. Write 198.51.100.7, 198.51.100.0/24 or geoip: with a name.'
+filter-file: '{filter}: the file {path} has to lie next to hopium.yaml or deeper.'
+filter-url: '{filter}: the address of a list has to start with https://.'
+filter-two: '{filter}: a list comes from a file or from an address, not from both.'
+filter-unknown: '{who}: there is no filter "{id}".'
+rule-filter: '{who}: a rule needs a filter.'
+rule-action: '{who}: say one thing about traffic, "block: true", "leave: ..." or "exit: ...".'
+rule-set-unknown: '{route}: there is no rule set "{id}".'
+rule-place: '{route}: a rule sends traffic out at {node}, but the route does not go there.'
+node-no-link: '{node}: {from} sends traffic there, but it has no entry for other servers. Add one of these: {protocols}.'
+list-missing: '{filter}: there is no list yet, {path} is missing.'
+list-long: '{filter}: the list is longer than {limit} MB.'
+list-silent: 'The list did not come from {url}, {detail}.'
+list-strange: 'What stands at {url} is not a list of sites or addresses.'
+filter-line: '"{text}" is neither a site nor an address.'
+filter-list: '{filter}: Xray has no list "{name}".'
+name-needed: It needs a name.
+traffic-wrong: 'Write a limit like "100 GB a month" or "2 TB in all".'
 unknown-route: '{who}: there is no route "{id}".'
 route-twice: '{who}: the route "{id}" stands here twice.'
 profile-group: '{profile}: there is no group "{id}".'
@@ -86,9 +112,14 @@ plan-port: 'it was on port {port}, links change'
 plan-entry-keys: 'new keys, links change'
 plan-entry-settings: 'it was {settings}, links change'
 plan-profile-keys: 'new keys, the old link stops working'
+plan-way: 'it goes {way}'
+plan-way-here: it leaves here
+plan-rules: new rules
 plan-routes: 'routes: {routes}'
 plan-until: until {date}
 plan-no-end: no end date
+plan-spent: no traffic is left
+plan-not-spent: there is traffic again
 plan-name: it was called {name}
 
 # What only the owner can change on a server.
@@ -119,3 +150,32 @@ panel-restarted: 'The panel was stopped in the middle of the work. Try again.'
 database-newer: 'The database belongs to a newer Hopium, version {version} instead of {known}. Take that one.'
 listen-taken: 'Something else listens at {address}, maybe another Hopium. Take another port: --listen localhost:8738, or $HOPIUM_LISTEN.'
 panel-silent: 'The panel does not answer at {address}. Look at what it says: {command}.'
+changed-name: it was called {name}
+changed-off: switched off
+changed-on: switched on
+changed-address: 'the address: {address}'
+changed-ssh: how Hopium gets there
+changed-port: 'the port: {port}'
+changed-settings: other settings
+changed-list: other sites or addresses
+changed-rules: other rules
+changed-places: 'it goes {way}'
+changed-routes: other routes
+changed-traffic: another limit of traffic
+changed-group: another group
+changed-keys: new keys
+changed-until: until {date}
+changed-no-end: no end date
+version-unknown-id: 'There is no version "{id}".'
+group-same: The profiles have to go to another group.
+backup-password: The password of the backup is wrong.
+backup-damaged: 'This is not a whole backup of Hopium, {detail}.'
+changes-old: The changes are not the ones you have looked at any more. Look at them again.
+servers-busy: Some server is being worked on. Wait until that is over.
+telegram-token: This is not a token of a bot. It looks like 123456789:AAE... and comes from @BotFather.
+telegram-silent: 'Telegram does not answer, {detail}.'
+telegram-refused: 'Telegram says: {detail}.'
+telegram-no-chat: Nobody has written to the bot yet. Open it in Telegram, press Start and try again.
+webhook-address: The address has to start with https://.
+webhook-silent: 'The webhook did not take the message, {detail}.'
+backup-no-password: Set a password for backups first.

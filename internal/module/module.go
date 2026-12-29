@@ -40,6 +40,7 @@ type Module struct {
 	Runs    string           `yaml:"runs"`    // Xray or Gate
 	Network string           `yaml:"network"` // tcp or udp
 	Port    int              `yaml:"port"`    // the usual one
+	Links   int              `yaml:"links"`   // whether other nodes can come in through it, the highest is taken first
 	Phones  int              `yaml:"phones"`  // how many keys a profile gets when every phone needs its own, and a file with it
 	Apps    []string         `yaml:"apps"`
 	Fields  map[string]Field `yaml:"fields"`
@@ -48,7 +49,7 @@ type Module struct {
 		Profile map[string]string `yaml:"profile"`
 	} `yaml:"keys"`
 
-	entry, profile, link *template.Template
+	entry, profile, link, outbound *template.Template
 }
 
 // Field is a setting of an entry that a module asks for.
@@ -135,7 +136,11 @@ func read(from fs.FS, id string) (*Module, error) {
 			return nil, fmt.Errorf("the default of %s does not fit", name)
 		}
 	}
-	for name, to := range map[string]**template.Template{"entry.json": &m.entry, "profile.json": &m.profile, "link.txt": &m.link} {
+	parts := map[string]**template.Template{"entry.json": &m.entry, "profile.json": &m.profile, "link.txt": &m.link}
+	if m.Links > 0 {
+		parts["outbound.json"] = &m.outbound
+	}
+	for name, to := range parts {
 		text, err := fs.ReadFile(from, id+"/"+name)
 		if err != nil {
 			return nil, err
@@ -206,7 +211,33 @@ func (s Set) Check(f *fleet.Fleet) error {
 			ports[port] = e.Title()
 		}
 	}
+	for _, n := range f.Nodes {
+		if from := f.Arrivals(n); len(from) > 0 && s.Linking(n) == nil {
+			out = append(out, f.Problem(n.Line, "node-no-link", "node", n.Title(), "from", from[0].From.Title(), "protocols", s.linking()))
+		}
+	}
 	return out.Err()
+}
+
+// Linking returns the entry that other nodes come in through, or nil.
+func (s Set) Linking(n *fleet.Node) *fleet.Entry {
+	var best *fleet.Entry
+	for _, e := range n.Active() {
+		if m := s[e.Protocol]; m != nil && m.Links > 0 && (best == nil || m.Links > s[best.Protocol].Links) {
+			best = e
+		}
+	}
+	return best
+}
+
+func (s Set) linking() string {
+	var out []string
+	for _, id := range slices.Sorted(maps.Keys(s)) {
+		if s[id].Links > 0 {
+			out = append(out, s[id].Title)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 func (f Field) what() string {
@@ -320,7 +351,7 @@ func (e *Entry) about(u fleet.Use, phone int) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"Fields": e.Fields, "Entry": e.keys, "Profile": own}
+	out := e.with(own)
 	if phone > 0 {
 		address, err := keys.TunnelAddress(u.Profile.Number, u.Route.Number, phone, u.Profile.Revision)
 		if err != nil {
@@ -329,6 +360,26 @@ func (e *Entry) about(u fleet.Use, phone int) (map[string]any, error) {
 		out["Address"] = address.String()
 	}
 	return out, nil
+}
+
+func (e *Entry) with(own map[string]any) map[string]any {
+	return map[string]any{"Fields": e.Fields, "Entry": e.keys, "Profile": own}
+}
+
+// Between returns both sides of a link between nodes: the account here and the outbound at the node that sends
+// traffic. The way is what happens to the traffic from here on.
+func (e *Entry) Between(from, way string) (account, outbound map[string]any, err error) {
+	own, err := makeKeys(e.seed.Link(e.node.ID, e.ID, from, way, e.Revision), e.Module.Keys.Profile)
+	if err != nil {
+		return nil, nil, err
+	}
+	data := e.with(own)
+	data["Address"], data["Port"] = e.node.Address, e.Port
+	if account, err = e.json(e.Module.profile, data); err != nil {
+		return nil, nil, err
+	}
+	outbound, err = e.json(e.Module.outbound, data)
+	return account, outbound, err
 }
 
 func (e *Entry) json(t *template.Template, data any) (map[string]any, error) {

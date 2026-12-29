@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"errors"
 	"os"
@@ -65,6 +66,62 @@ func (e *Editor) Set(value any, path ...string) {
 	}
 	e.set(&v, path...)
 }
+
+// SetPlaces writes the places of a route. A place with one node is written without brackets.
+func (e *Editor) SetPlaces(places [][]string, path ...string) {
+	list := []any{}
+	for _, p := range places {
+		if len(p) == 1 {
+			list = append(list, p[0])
+		} else {
+			list = append(list, p)
+		}
+	}
+	e.Set(list, path...)
+}
+
+// SetRules writes rules, each on a line of its own.
+func (e *Editor) SetRules(rules []*Rule, path ...string) {
+	list := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+	for _, x := range rules {
+		if x.Set != "" {
+			list.Content = append(list.Content, word(x.Set))
+			continue
+		}
+		one := target(x.Target)
+		one.Content = append([]*yaml.Node{word("filter"), word(x.Filter)}, one.Content...)
+		list.Content = append(list.Content, one)
+	}
+	if len(list.Content) == 0 {
+		e.Delete(path...)
+		return
+	}
+	e.set(list, path...)
+}
+
+// SetTarget writes what happens to the rest of the traffic.
+func (e *Editor) SetTarget(t Target, path ...string) {
+	if t == (Target{}) || t.Leave == Last {
+		e.Delete(path...)
+		return
+	}
+	e.set(target(t), path...)
+}
+
+func target(t Target) *yaml.Node {
+	out := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Style: yaml.FlowStyle}
+	switch {
+	case t.Block:
+		out.Content = []*yaml.Node{word("block"), {Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"}}
+	case t.Exit != "":
+		out.Content = []*yaml.Node{word("exit"), word(t.Exit)}
+	default:
+		out.Content = []*yaml.Node{word("leave"), word(cmp.Or(t.Leave, Last))}
+	}
+	return out
+}
+
+func word(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
 
 func (e *Editor) set(value *yaml.Node, path ...string) {
 	n := e.root
@@ -174,10 +231,10 @@ func WriteFile(path string, data []byte, mode os.FileMode) error {
 	return os.Rename(t.Name(), path)
 }
 
-// Carry takes profiles as they are in one description into another one, together with their groups if those
-// are new there. Everything else stays: changes of nodes and routes wait until they are applied. A route the
-// other description does not know yet is left out.
-func Carry(to, from []byte, ids ...string) ([]byte, error) {
+// Carry takes profiles and groups as they are in one description into another one. A profile brings its group along when
+// that is new there. Everything else stays: changes of nodes and routes wait until they are applied. A route the other
+// description does not know yet is left out.
+func Carry(to, from []byte, profiles, groups []string) ([]byte, error) {
 	target, err := EditBytes("applied", to)
 	if err != nil {
 		return nil, err
@@ -186,7 +243,13 @@ func Carry(to, from []byte, ids ...string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, id := range ids {
+	for _, id := range groups {
+		target.Delete("groups", id)
+		if g := source.node("groups", id); g != nil {
+			target.set(target.known(g), "groups", id)
+		}
+	}
+	for _, id := range profiles {
 		target.Delete("profiles", id)
 		target.Delete("removed", id)
 		if gone := source.node("removed", id); gone != nil {

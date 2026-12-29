@@ -59,9 +59,17 @@ export interface Entry {
   fields: Record<string, string>;
 }
 
+export interface Exit {
+  id: string;
+  name: string;
+  type: "socks" | "http" | "address";
+  address: string;
+  hasLogin: boolean;
+}
+
 export interface Change {
   action: "+" | "-" | "~";
-  kind: "program" | "settings" | "keys" | "lists" | "entry" | "route" | "profile";
+  kind: "program" | "settings" | "keys" | "lists" | "entry" | "route" | "link" | "profile" | "server" | "exit" | "filter" | "rules" | "group";
   name: string;
   port: number;
   details: Problem[];
@@ -90,7 +98,7 @@ export interface Look {
 
 export interface Job {
   kind: "apply" | "remove";
-  state: "running" | "done" | "failed";
+  state: "queued" | "running" | "done" | "failed";
   step: "" | "connect" | "programs" | "apply" | "look";
   problems: Problem[];
   started: number;
@@ -103,24 +111,74 @@ export interface Server {
   address: string;
   ssh: string;
   entries: Entry[];
+  exits: Exit[];
   look: Look | null;
   job: Job | null;
+}
+
+export interface Filter {
+  id: string;
+  name: string;
+  lines: string[];
+  url: string;
+  file: string;
+  long: number;
+}
+
+export interface Target {
+  block: boolean;
+  leave: string;
+  exit: string;
+}
+
+export interface Rule {
+  set: string;
+  filter: string;
+  target: Target;
+}
+
+export interface RuleSet {
+  id: string;
+  name: string;
+  rules: Rule[];
+}
+
+export interface Route {
+  id: string;
+  name: string;
+  off: boolean;
+  places: string[][];
+  rules: Rule[];
+  rest: Target;
 }
 
 export interface Group {
   id: string;
   name: string;
+  off: boolean;
+  routes: string[];
+  until: string;
+  traffic: string;
+  limit: number;
+  used: number;
 }
 
 export interface Profile {
   id: string;
   name: string;
   group: string;
+  routes: string[];
+  ownRoutes: boolean;
   until: string;
+  ownUntil: boolean;
+  traffic: string;
+  limit: number;
+  used: number;
+  spent: boolean;
   ended: boolean;
   off: boolean;
   servers: string[];
-  used: boolean;
+  connected: boolean;
   phonesGiven: number[];
 }
 
@@ -142,13 +200,26 @@ export interface Protocol {
   tellsList: boolean;
 }
 
+export interface Waiting {
+  server: string;
+  changes: Change[];
+  cut: number;
+}
+
 export interface State {
   problems: Problem[];
   servers: Server[];
+  filters: Filter[];
+  ruleSets: RuleSet[];
+  routes: Route[];
   groups: Group[];
   profiles: Profile[];
   protocols: Protocol[];
   allow: string;
+  waiting: Waiting[];
+  mark: string;
+  canUndo: boolean;
+  backup: number;
 }
 
 export interface NewEntry {
@@ -203,10 +274,80 @@ export interface RemoveServer {
   gone: boolean;
 }
 
-export interface NewProfile {
-  name: string;
-  group: string;
-  until: string;
+export interface Proxy {
+  user: string;
+  password: string;
+}
+
+export interface ExitEdit {
+  name?: string;
+  type?: string;
+  address?: string;
+  login?: Proxy;
+}
+
+export interface Mark {
+  mark: string;
+}
+
+export interface Version {
+  id: string;
+  at: number;
+  changes: Change[];
+}
+
+export interface RouteEdit {
+  name?: string;
+  off?: boolean;
+  places?: string[][];
+  rules?: Rule[];
+  rest?: Target;
+  groups?: string[];
+}
+
+export interface Found {
+  set: string;
+  filter: string;
+  line: string;
+  target: Target;
+  from: string;
+  next: string[][];
+  exit: string;
+  block: boolean;
+}
+
+export interface FilterEdit {
+  name?: string;
+  lines?: string[];
+  url?: string;
+}
+
+export interface RuleSetEdit {
+  name?: string;
+  rules?: Rule[];
+}
+
+export interface TrafficRow {
+  at: number;
+  server: string;
+  profile: string;
+  route: string;
+  link: string;
+  bytes: number;
+}
+
+export interface Traffic {
+  piece: number;
+  from: number;
+  rows: TrafficRow[];
+}
+
+export interface GroupEdit {
+  name?: string;
+  off?: boolean;
+  routes?: string[];
+  until?: string;
+  traffic?: string;
 }
 
 export interface Access {
@@ -214,10 +355,24 @@ export interface Access {
   problems: Problem[];
 }
 
+export interface RemoveGroup {
+  to: string;
+}
+
+export interface NewProfile {
+  name: string;
+  group: string;
+  until: string;
+  traffic: string;
+}
+
 export interface ProfileEdit {
   name?: string;
   until?: string;
   off?: boolean;
+  traffic?: string;
+  group?: string;
+  routes?: string[];
 }
 
 export interface Store {
@@ -259,9 +414,24 @@ export interface Browser {
   here: boolean;
 }
 
+export interface Backup {
+  name: string;
+  at: number;
+  size: number;
+}
+
+export interface Backups {
+  hasPassword: boolean;
+  list: Backup[];
+}
+
 export interface Settings {
   sessions: Browser[];
   spareCodes: number;
+  telegram: string;
+  webhook: string;
+  notices: string[];
+  backups: Backups;
 }
 
 export interface NewPassword {
@@ -280,6 +450,43 @@ export interface Language {
 
 export interface SessionID {
   id: number;
+}
+
+export interface Token {
+  token: string;
+}
+
+export interface Webhook {
+  url: string;
+}
+
+export interface Secret {
+  secret: string;
+}
+
+export interface Notices {
+  notices: string[];
+}
+
+export interface BackupPassword {
+  password: string;
+  code: string;
+}
+
+export interface TakeBackup {
+  name: string;
+  code: string;
+}
+
+export interface File {
+  name: string;
+  data: string;
+}
+
+export interface Restore {
+  code: string;
+  password: string;
+  data: string;
 }
 
 export interface Event {
@@ -310,6 +517,27 @@ export interface Calls {
   "POST /servers/{id}/entries": { in: NewEntry; out: null };
   "PATCH /servers/{id}/entries/{entry}": { in: NewEntry; out: null };
   "DELETE /servers/{id}/entries/{entry}": { in: null; out: null };
+  "POST /servers/{id}/exits": { in: ExitEdit; out: ID };
+  "PATCH /servers/{id}/exits/{entry}": { in: ExitEdit; out: ID };
+  "DELETE /servers/{id}/exits/{entry}": { in: null; out: null };
+  "POST /apply": { in: Mark; out: null };
+  "GET /versions": { in: null; out: Version[] };
+  "POST /versions/back": { in: ID; out: null };
+  "POST /routes": { in: RouteEdit; out: ID };
+  "PATCH /routes/{id}": { in: RouteEdit; out: null };
+  "DELETE /routes/{id}": { in: null; out: null };
+  "GET /routes/{id}/where": { in: null; out: Found };
+  "POST /filters": { in: FilterEdit; out: ID };
+  "PATCH /filters/{id}": { in: FilterEdit; out: null };
+  "DELETE /filters/{id}": { in: null; out: null };
+  "GET /ready-lists": { in: null; out: string[] };
+  "POST /rule-sets": { in: RuleSetEdit; out: ID };
+  "PATCH /rule-sets/{id}": { in: RuleSetEdit; out: null };
+  "DELETE /rule-sets/{id}": { in: null; out: null };
+  "GET /traffic": { in: null; out: Traffic };
+  "POST /groups": { in: GroupEdit; out: ID };
+  "PATCH /groups/{id}": { in: GroupEdit; out: Access };
+  "POST /groups/{id}/remove": { in: RemoveGroup; out: Access };
   "POST /profiles": { in: NewProfile; out: Access };
   "PATCH /profiles/{id}": { in: ProfileEdit; out: Access };
   "DELETE /profiles/{id}": { in: null; out: Access };
@@ -322,5 +550,13 @@ export interface Calls {
   "POST /settings/spare-codes": { in: Code; out: SpareCodes };
   "POST /settings/language": { in: Language; out: null };
   "POST /settings/log-out": { in: SessionID; out: null };
+  "POST /settings/telegram": { in: Token; out: null };
+  "POST /settings/webhook": { in: Webhook; out: Secret };
+  "POST /settings/notices": { in: Notices; out: null };
+  "POST /settings/test": { in: null; out: null };
+  "POST /settings/backup-password": { in: BackupPassword; out: null };
+  "POST /settings/backup": { in: null; out: null };
+  "POST /settings/take-backup": { in: TakeBackup; out: File };
+  "POST /setup/restore": { in: Restore; out: null };
   "GET /journal": { in: null; out: Event[] };
 }

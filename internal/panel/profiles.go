@@ -19,40 +19,59 @@ func (p *Panel) access(id string, err error, code string, values ...string) (api
 		return api.Access{}, err
 	}
 	p.note(code, values...)
+	p.refresh()
 	return api.Access{ID: id, Problems: list}, nil
 }
 
+// refresh forgets the plans that were made before people have changed, and looks at the servers again.
+func (p *Panel) refresh() {
+	p.mu.Lock()
+	for server, look := range p.looks { // these plans were made before the change
+		now := *look
+		now.Plan = nil
+		p.looks[server] = &now
+	}
+	p.mu.Unlock()
+	p.work.Go(func() {
+		ctx, cancel := longWork(context.Background())
+		defer cancel()
+		p.lookAround(ctx, "")
+	})
+}
+
 func (p *Panel) addProfile(r *request, in api.NewProfile) (api.Access, error) {
-	ctx, cancel := longWork(r.Context())
-	defer cancel()
+	ctx, done := p.peopleWork(r.Context())
+	defer done()
 	name := strings.TrimSpace(in.Name)
-	id, err := p.app().AddProfile(ctx, app.NewProfile{Name: name, Group: in.Group, Until: in.Until})
+	id, err := p.app().AddProfile(ctx, app.NewProfile{Name: name, Group: in.Group, Until: in.Until, Traffic: in.Traffic})
 	return p.access(id, err, "profile-added", "name", name)
 }
 
 func (p *Panel) editProfile(r *request, in api.ProfileEdit) (api.Access, error) {
-	ctx, cancel := longWork(r.Context())
-	defer cancel()
+	ctx, done := p.peopleWork(r.Context())
+	defer done()
 	id := r.PathValue("id")
 	name, code := p.profileName(id), "profile-changed"
 	if in.Off != nil {
 		code = map[bool]string{true: "profile-off", false: "profile-on"}[*in.Off]
 	}
-	err := p.app().EditProfile(ctx, id, app.ProfileEdit{Name: in.Name, Until: in.Until, Off: in.Off})
-	return p.access(id, err, code, "name", name)
+	err := p.app().EditProfile(ctx, id, app.ProfileEdit{Name: in.Name, Until: in.Until, Off: in.Off, Traffic: in.Traffic, Group: in.Group, Routes: in.Routes})
+	out, err := p.access(id, err, code, "name", name)
+	p.recount(ctx)
+	return out, err
 }
 
 func (p *Panel) removeProfile(r *request, _ api.None) (api.Access, error) {
-	ctx, cancel := longWork(r.Context())
-	defer cancel()
+	ctx, done := p.peopleWork(r.Context())
+	defer done()
 	id := r.PathValue("id")
 	name := p.profileName(id)
 	return p.access(id, p.app().RemoveProfile(ctx, id), "profile-removed", "name", name)
 }
 
 func (p *Panel) replaceKeys(r *request, _ api.None) (api.Access, error) {
-	ctx, cancel := longWork(r.Context())
-	defer cancel()
+	ctx, done := p.peopleWork(r.Context())
+	defer done()
 	id := r.PathValue("id")
 	return p.access(id, p.app().ReplaceKeys(ctx, id), "profile-replaced", "name", p.profileName(id))
 }

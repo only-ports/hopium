@@ -151,8 +151,8 @@ func TestJournal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, line := range regexp.MustCompile(`(?m)^.*(\.note\(|\.Note\(|p\.access\(|code := |code = map).*$`).FindAllString(string(data), -1) {
-				for _, m := range regexp.MustCompile(`"([a-z]+(?:-[a-z]+)+|login)"`).FindAllStringSubmatch(line, -1) {
+			for _, line := range regexp.MustCompile(`(?m)^.*(\.note\(|\.Note\(|\.event\(|\.once\(|\.send\(|p\.access\(|code := |code = map).*$`).FindAllString(string(data), -1) {
+				for _, m := range regexp.MustCompile(`"([a-z]+(?:-[a-z]+)+|login|restored)"`).FindAllStringSubmatch(line, -1) {
 					written[m[1]] = true
 				}
 			}

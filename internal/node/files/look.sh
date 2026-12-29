@@ -24,7 +24,7 @@ done
     fi
 done
 [ ! -f "$list" ] || echo "LIST $(base64 -w0 < "$list")"
-[ ! -f "${list%/*}/description.yaml" ] || echo "DESCRIPTION $(base64 -w0 < "${list%/*}/description.yaml")"
+[ ! -f "${list%/*}/description.yaml" ] || echo "DESCRIPTION $(gzip -c "${list%/*}/description.yaml" | base64 -w0)"
 if command -v ufw > /dev/null && ufw status | grep -q '^Status: active'; then
     echo "FIREWALL ufw"
     ufw status | awk '$2 == "ALLOW" || $2 == "LIMIT" {print "OPEN", $1}'

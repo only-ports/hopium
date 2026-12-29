@@ -13,6 +13,8 @@ const FormatVersion = 1
 type Fleet struct {
 	Version  int
 	Nodes    []*Node
+	Filters  []*Filter
+	RuleSets []*RuleSet
 	Routes   []*Route
 	Groups   []*Group
 	Profiles []*Profile
@@ -45,6 +47,7 @@ type Node struct {
 	SSH     string // user@host:port
 	HostKey string // SHA256:..., confirmed by the owner
 	Entries []*Entry
+	Exits   []*Exit
 }
 
 // Entry is a way into a node.
@@ -69,13 +72,23 @@ type Field struct {
 type Route struct {
 	Object
 	Places [][]string // ids of nodes, the first that works stands at the place
+	Rules  []*Rule    // the first that fits counts
+	Rest   Target     // for what no rule knows
 	Number int        // permanent, addresses of WireGuard are made from it
 }
 
 // Group is profiles with common routes.
 type Group struct {
 	Object
-	Routes []string
+	Routes  []string
+	Until   time.Time // the last day of every profile without a date of its own
+	Traffic Traffic   // of all profiles together
+}
+
+// Traffic is a limit, for a calendar month in UTC or once for good. Zero bytes are no limit.
+type Traffic struct {
+	Bytes int64
+	Once  bool
 }
 
 // Profile is what a person receives.
@@ -84,6 +97,7 @@ type Profile struct {
 	Group    string
 	Routes   []string // instead of those of the group
 	Until    time.Time
+	Traffic  Traffic
 	Revision int   // of the keys, from 1
 	Number   int   // permanent, addresses of WireGuard are made from it
 	Given    []int // phones whose own key was handed out as a file or a code
@@ -149,8 +163,13 @@ func (f *Fleet) RoutesOf(p *Profile) []*Route {
 	return out
 }
 
-// First returns the node a route starts at.
-func (f *Fleet) First(r *Route) *Node { return f.Node(r.Places[0][0]) }
+// UntilOf returns the last day of a profile, its own one or that of the group. It is zero when there is no end.
+func (f *Fleet) UntilOf(p *Profile) time.Time {
+	if g := f.Group(p.Group); p.Until.IsZero() && g != nil {
+		return g.Until
+	}
+	return p.Until
+}
 
 // Active returns the switched on entries of a node.
 func (n *Node) Active() []*Entry {
@@ -174,7 +193,7 @@ func (f *Fleet) Uses(n *Node) []Use {
 	var out []Use
 	for _, p := range f.Profiles {
 		for _, r := range f.RoutesOf(p) {
-			if f.First(r) == n {
+			if slices.Contains(r.Places[0], n.ID) {
 				out = append(out, Use{p, r})
 			}
 		}

@@ -73,10 +73,153 @@ type Code struct {
 type State struct {
 	Problems  []Problem  `json:"problems"` // of hopium.yaml, nothing else is there then
 	Servers   []Server   `json:"servers"`
+	Filters   []Filter   `json:"filters"`
+	RuleSets  []RuleSet  `json:"ruleSets"`
+	Routes    []Route    `json:"routes"`
 	Groups    []Group    `json:"groups"`
 	Profiles  []Profile  `json:"profiles"`
 	Protocols []Protocol `json:"protocols"`
 	Allow     string     `json:"allow"` // the command that lets the panel into a server
+
+	Waiting []Waiting `json:"waiting"` // servers that do not know everything yet, in the order they are to change
+	Mark    string    `json:"mark"`    // names the present file
+	CanUndo bool      `json:"canUndo"` // it is known what the servers work by
+	Backup  int64     `json:"backup"`  // when the last one was made, or 0
+}
+
+// Waiting is what a server does not know yet.
+type Waiting struct {
+	Server  string   `json:"server"`
+	Changes []Change `json:"changes"`
+	Cut     int      `json:"cut"` // how many profiles lose the connection for a second
+}
+
+// Exit is a way out of a server besides its own address.
+type Exit struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Type     string `json:"type" ts:"\"socks\" | \"http\" | \"address\""`
+	Address  string `json:"address"`
+	HasLogin bool   `json:"hasLogin"`
+}
+
+// ExitEdit writes an exit. Without a login the old one stays, an empty user removes it.
+type ExitEdit struct {
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Address string `json:"address"`
+	Login   *Proxy `json:"login"`
+}
+
+// Proxy is a login for a proxy.
+type Proxy struct {
+	User     string `json:"user"`
+	Password string `json:"password"`
+}
+
+// Filter is a named list of sites and addresses.
+type Filter struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Lines []string `json:"lines"`
+	URL   string   `json:"url"`  // of a longer list
+	File  string   `json:"file"` // the same next to hopium.yaml
+	Long  int      `json:"long"` // how many lines the longer list has
+}
+
+// FilterEdit changes a filter. What is not there stays.
+type FilterEdit struct {
+	Name  *string   `json:"name"`
+	Lines *[]string `json:"lines"`
+	URL   *string   `json:"url"`
+}
+
+// Target is where traffic leaves: nothing of it means the last place of the route.
+type Target struct {
+	Block bool   `json:"block"`
+	Leave string `json:"leave"` // first, last or the id of a server
+	Exit  string `json:"exit"`  // the id of an exit
+}
+
+// Rule is a filter with a target, or a whole set.
+type Rule struct {
+	Set    string `json:"set"`
+	Filter string `json:"filter"`
+	Target Target `json:"target"`
+}
+
+// RuleSet is rules that several routes share.
+type RuleSet struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Rules []Rule `json:"rules"`
+}
+
+// RuleSetEdit changes a set. What is not there stays.
+type RuleSetEdit struct {
+	Name  *string `json:"name"`
+	Rules *[]Rule `json:"rules"`
+}
+
+// Route is the places traffic goes through. The first server of a place that works carries it.
+type Route struct {
+	ID     string     `json:"id"`
+	Name   string     `json:"name"`
+	Off    bool       `json:"off"`
+	Places [][]string `json:"places"`
+	Rules  []Rule     `json:"rules"`
+	Rest   Target     `json:"rest"`
+}
+
+// RouteEdit changes a route. What is not there stays. A new one can be given to groups at once.
+type RouteEdit struct {
+	Name   *string     `json:"name"`
+	Off    *bool       `json:"off"`
+	Places *[][]string `json:"places"`
+	Rules  *[]Rule     `json:"rules"`
+	Rest   *Target     `json:"rest"`
+	Groups *[]string   `json:"groups"`
+}
+
+// Found is what a route does with a site.
+type Found struct {
+	Set    string     `json:"set"`
+	Filter string     `json:"filter"` // empty when no rule fits
+	Line   string     `json:"line"`   // of the filter
+	Target Target     `json:"target"`
+	From   string     `json:"from"` // the server that decides
+	Next   [][]string `json:"next"` // the servers after it
+	Exit   string     `json:"exit"`
+	Block  bool       `json:"block"`
+}
+
+// Mark names the file that was looked at.
+type Mark struct {
+	Mark string `json:"mark"`
+}
+
+// Version is hopium.yaml as it was once.
+type Version struct {
+	ID      string   `json:"id"`
+	At      int64    `json:"at"`
+	Changes []Change `json:"changes"`
+}
+
+// Traffic is what went through the servers, in pieces of so many seconds.
+type Traffic struct {
+	Piece int64        `json:"piece"`
+	From  int64        `json:"from"`
+	Rows  []TrafficRow `json:"rows"`
+}
+
+// TrafficRow is about a profile on a route, or about what another server has sent.
+type TrafficRow struct {
+	At      int64  `json:"at"`
+	Server  string `json:"server"`
+	Profile string `json:"profile"`
+	Route   string `json:"route"`
+	Link    string `json:"link"` // the id of the other server
+	Bytes   int64  `json:"bytes"`
 }
 
 // Server is a machine as hopium.yaml has it, with what was seen there last.
@@ -86,6 +229,7 @@ type Server struct {
 	Address string  `json:"address"`
 	SSH     string  `json:"ssh"`
 	Entries []Entry `json:"entries"`
+	Exits   []Exit  `json:"exits"`
 	Look    *Look   `json:"look"`
 	Job     *Job    `json:"job"`
 }
@@ -145,7 +289,7 @@ type Plan struct {
 // Change is a line of a plan.
 type Change struct {
 	Action  string    `json:"action" ts:"\"+\" | \"-\" | \"~\""`
-	Kind    string    `json:"kind" ts:"\"program\" | \"settings\" | \"keys\" | \"lists\" | \"entry\" | \"route\" | \"profile\""`
+	Kind    string    `json:"kind" ts:"\"program\" | \"settings\" | \"keys\" | \"lists\" | \"entry\" | \"route\" | \"link\" | \"profile\" | \"server\" | \"exit\" | \"filter\" | \"rules\" | \"group\""`
 	Name    string    `json:"name"`
 	Port    int       `json:"port"`
 	Details []Problem `json:"details"`
@@ -154,7 +298,7 @@ type Change struct {
 // Job is the last long work on a server. It goes on when the page is closed.
 type Job struct {
 	Kind     string    `json:"kind" ts:"\"apply\" | \"remove\""`
-	State    string    `json:"state" ts:"\"running\" | \"done\" | \"failed\""`
+	State    string    `json:"state" ts:"\"queued\" | \"running\" | \"done\" | \"failed\""`
 	Step     string    `json:"step" ts:"\"\" | \"connect\" | \"programs\" | \"apply\" | \"look\""`
 	Problems []Problem `json:"problems"`
 	Started  int64     `json:"started"`
@@ -163,8 +307,28 @@ type Job struct {
 
 // Group is profiles with the same routes.
 type Group struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Off     bool     `json:"off"`
+	Routes  []string `json:"routes"`
+	Until   string   `json:"until"`
+	Traffic string   `json:"traffic"` // the limit of all its profiles together, like "100 GB a month"
+	Limit   int64    `json:"limit"`   // the same in bytes
+	Used    int64    `json:"used"`    // of the limit, or this month when there is none
+}
+
+// GroupEdit changes a group. What is not there stays.
+type GroupEdit struct {
+	Name    *string   `json:"name"`
+	Off     *bool     `json:"off"`
+	Routes  *[]string `json:"routes"`
+	Until   *string   `json:"until"`
+	Traffic *string   `json:"traffic"`
+}
+
+// RemoveGroup says where its profiles go. Without a group they are deleted too.
+type RemoveGroup struct {
+	To string `json:"to"`
 }
 
 // Profile is what a person receives.
@@ -172,11 +336,18 @@ type Profile struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
 	Group       string   `json:"group"`
-	Until       string   `json:"until"` // the last day like 2027-03-01, or empty
+	Routes      []string `json:"routes"`    // that it can use
+	OwnRoutes   bool     `json:"ownRoutes"` // and not those of the group
+	Until       string   `json:"until"`     // the last day like 2027-03-01, or empty
+	OwnUntil    bool     `json:"ownUntil"`  // and not that of the group
+	Traffic     string   `json:"traffic"`   // its own limit
+	Limit       int64    `json:"limit"`     // the same in bytes
+	Used        int64    `json:"used"`      // of the limit, or this month when there is none
+	Spent       bool     `json:"spent"`     // no traffic is left
 	Ended       bool     `json:"ended"`
 	Off         bool     `json:"off"`
 	Servers     []string `json:"servers"`
-	Used        bool     `json:"used"` // somebody has connected with it
+	Connected   bool     `json:"connected"` // somebody has come with it once
 	PhonesGiven []int    `json:"phonesGiven"`
 }
 
@@ -246,6 +417,8 @@ type NewProfile struct {
 	Name  string `json:"name"`
 	Group string `json:"group"`
 	Until string `json:"until"`
+
+	Traffic string `json:"traffic"`
 }
 
 // ProfileEdit changes a profile. What is not there stays.
@@ -253,6 +426,10 @@ type ProfileEdit struct {
 	Name  *string `json:"name"`
 	Until *string `json:"until"`
 	Off   *bool   `json:"off"`
+
+	Traffic *string   `json:"traffic"`
+	Group   *string   `json:"group"`
+	Routes  *[]string `json:"routes"` // an empty list goes back to those of the group
 }
 
 // Access is the answer to a change of a profile. It is written down in any case, the problems are about servers
@@ -302,6 +479,69 @@ type Arrived struct {
 type Settings struct {
 	Sessions   []Browser `json:"sessions"`
 	SpareCodes int       `json:"spareCodes"` // how many are left
+
+	Telegram string   `json:"telegram"` // the name of the chat that gets messages, or empty
+	Webhook  string   `json:"webhook"`  // its address, or empty
+	Notices  []string `json:"notices"`  // what is worth a message
+	Backups  Backups  `json:"backups"`
+}
+
+// Backups are the encrypted copies of everything.
+type Backups struct {
+	HasPassword bool     `json:"hasPassword"` // without one nothing is made
+	List        []Backup `json:"list"`
+}
+
+// Backup is one file.
+type Backup struct {
+	Name string `json:"name"`
+	At   int64  `json:"at"`
+	Size int64  `json:"size"`
+}
+
+// BackupPassword is what new backups are encrypted with.
+type BackupPassword struct {
+	Password string `json:"password"`
+	Code     string `json:"code"`
+}
+
+// TakeBackup asks for a file.
+type TakeBackup struct {
+	Name string `json:"name"`
+	Code string `json:"code"`
+}
+
+// File is a file in base64.
+type File struct {
+	Name string `json:"name"`
+	Data []byte `json:"data"`
+}
+
+// Restore is a backup with its password.
+type Restore struct {
+	Code     string `json:"code"` // from the terminal
+	Password string `json:"password"`
+	Data     []byte `json:"data"`
+}
+
+// Token is what a bot of Telegram is controlled with. Empty turns the messages off.
+type Token struct {
+	Token string `json:"token"`
+}
+
+// Webhook is where events go. Empty turns it off.
+type Webhook struct {
+	URL string `json:"url"`
+}
+
+// Secret is what a webhook is signed with.
+type Secret struct {
+	Secret string `json:"secret"`
+}
+
+// Notices are kinds of events that are worth a message.
+type Notices struct {
+	Notices []string `json:"notices"`
 }
 
 // Browser is a browser that is logged in.
@@ -373,6 +613,29 @@ var Calls = []Call{
 	{"PATCH /servers/{id}/entries/{entry}", NewEntry{}, None{}},
 	{"DELETE /servers/{id}/entries/{entry}", None{}, None{}},
 
+	{"POST /servers/{id}/exits", ExitEdit{}, ID{}},
+	{"PATCH /servers/{id}/exits/{entry}", ExitEdit{}, ID{}},
+	{"DELETE /servers/{id}/exits/{entry}", None{}, None{}},
+
+	{"POST /apply", Mark{}, None{}},
+	{"GET /versions", None{}, []Version{}},
+	{"POST /versions/back", ID{}, None{}}, // an empty id is what the servers work by
+	{"POST /routes", RouteEdit{}, ID{}},
+	{"PATCH /routes/{id}", RouteEdit{}, None{}},
+	{"DELETE /routes/{id}", None{}, None{}},
+	{"GET /routes/{id}/where", None{}, Found{}}, // the parameter site is a site or an address
+	{"POST /filters", FilterEdit{}, ID{}},
+	{"PATCH /filters/{id}", FilterEdit{}, None{}},
+	{"DELETE /filters/{id}", None{}, None{}},
+	{"GET /ready-lists", None{}, []string{}},
+	{"POST /rule-sets", RuleSetEdit{}, ID{}},
+	{"PATCH /rule-sets/{id}", RuleSetEdit{}, None{}},
+	{"DELETE /rule-sets/{id}", None{}, None{}},
+	{"GET /traffic", None{}, Traffic{}}, // the parameter days is how far back
+
+	{"POST /groups", GroupEdit{}, ID{}},
+	{"PATCH /groups/{id}", GroupEdit{}, Access{}},
+	{"POST /groups/{id}/remove", RemoveGroup{}, Access{}},
 	{"POST /profiles", NewProfile{}, Access{}},
 	{"PATCH /profiles/{id}", ProfileEdit{}, Access{}},
 	{"DELETE /profiles/{id}", None{}, Access{}},
@@ -386,5 +649,13 @@ var Calls = []Call{
 	{"POST /settings/spare-codes", Code{}, SpareCodes{}},
 	{"POST /settings/language", Language{}, None{}},
 	{"POST /settings/log-out", SessionID{}, None{}},
+	{"POST /settings/telegram", Token{}, None{}},
+	{"POST /settings/webhook", Webhook{}, Secret{}},
+	{"POST /settings/notices", Notices{}, None{}},
+	{"POST /settings/test", None{}, None{}}, // sends a message to see that it comes
+	{"POST /settings/backup-password", BackupPassword{}, None{}},
+	{"POST /settings/backup", None{}, None{}}, // makes one now
+	{"POST /settings/take-backup", TakeBackup{}, File{}},
+	{"POST /setup/restore", Restore{}, None{}},
 	{"GET /journal", None{}, []Event{}}, // the parameter before is the id of the last one that is known
 }

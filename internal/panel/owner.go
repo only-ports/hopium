@@ -135,7 +135,7 @@ func (p *Panel) try(wrong string, check func() (fits bool, err error)) error {
 		return nil
 	}
 	if pause := p.guard.Mistake(p.Now()); pause > 0 {
-		p.note("login-paused", "seconds", strconv.Itoa(int(pause.Seconds())))
+		p.event("login-paused", "seconds", strconv.Itoa(int(pause.Seconds())))
 		return slow(pause)
 	}
 	return refuse(http.StatusUnprocessableEntity, wrong)
@@ -261,7 +261,7 @@ func (p *Panel) logIn(r *request, in api.Login) (api.Session, error) {
 		return api.Session{}, err
 	}
 	if o.Confirmed {
-		p.note("login", "device", device(r.UserAgent()))
+		p.event("login", "device", device(r.UserAgent()))
 	}
 	return p.begin(r, o.Confirmed)
 }
@@ -286,7 +286,16 @@ func (p *Panel) settings(r *request, _ api.None) (api.Settings, error) {
 		return api.Settings{}, err
 	}
 	left, err := p.store.SpareCodes()
-	out := api.Settings{SpareCodes: left}
+	if err != nil {
+		return api.Settings{}, err
+	}
+	password, err := p.backupPassword()
+	if err != nil {
+		return api.Settings{}, err
+	}
+	c, err := p.channels()
+	out := api.Settings{SpareCodes: left, Telegram: c.Telegram.Name, Webhook: c.Webhook.URL, Notices: p.notices(),
+		Backups: api.Backups{HasPassword: password != "", List: p.backups()}}
 	for _, s := range list {
 		out.Sessions = append(out.Sessions, api.Browser{ID: s.ID, Device: s.Device, Created: s.Created.Unix(), Seen: s.Seen.Unix(), Here: s.ID == r.session.ID})
 	}

@@ -89,10 +89,19 @@ class Words {
     return new Intl.DateTimeFormat(this.language === "en" ? "en-GB" : this.language, { calendar: "gregory", numberingSystem: "latn", ...options });
   }
 
+  number(n: number, digits = 0): string {
+    return new Intl.NumberFormat(this.language === "en" ? "en-GB" : this.language, { numberingSystem: "latn", maximumFractionDigits: digits }).format(n);
+  }
+
   /** Seconds since 1970, as the panel sends them. */
   moment(unix: number): string {
     const isOld = Date.now() / 1000 - unix > 300 * 86400;
     return this.#format({ day: "numeric", month: "short", year: isOld ? "numeric" : undefined, hour: "2-digit", minute: "2-digit" }).format(unix * 1000);
+  }
+
+  /** A day or an hour of a chart. */
+  short(unix: number, isHour: boolean): string {
+    return this.#format(isHour ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", timeZone: "UTC" }).format(unix * 1000);
   }
 
   /** "2027-03-01" from the file. */

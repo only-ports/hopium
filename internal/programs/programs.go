@@ -53,11 +53,51 @@ var (
 
 // Xray returns the program Xray for a processor. The archive is kept in the folder cache.
 func Xray(ctx context.Context, cache, arch string) ([]byte, error) {
+	return part(ctx, cache, arch, "xray")
+}
+
+// Data returns a list of sites or addresses that comes with Xray: geosite.dat or geoip.dat. It is the same for all
+// processors, so without one the archive that is here already is good enough.
+func Data(ctx context.Context, cache, arch, name string) ([]byte, error) {
+	if arch == "" {
+		arch = "x86_64"
+		for other, file := range xrayFiles {
+			if _, err := os.Stat(filepath.Join(cache, "xray-"+XrayVersion+"-"+file.name)); err == nil {
+				arch = other
+			}
+		}
+	}
+	return part(ctx, cache, arch, name)
+}
+
+// part takes a file out of the archive.
+func part(ctx context.Context, cache, arch, name string) ([]byte, error) {
 	mu.Lock()
 	defer mu.Unlock()
-	if data := unpacked[arch]; data != nil {
+	key := arch + "/" + name
+	if data := unpacked[key]; data != nil {
 		return data, nil
 	}
+	data, err := archive(ctx, cache, arch)
+	if err != nil {
+		return nil, err
+	}
+	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, err
+	}
+	f, err := z.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if data, err = io.ReadAll(f); err == nil {
+		unpacked[key] = data
+	}
+	return data, err
+}
+
+func archive(ctx context.Context, cache, arch string) ([]byte, error) {
 	want, ok := xrayFiles[arch]
 	if !ok {
 		return nil, problem.New("arch-unknown", "arch", arch)
@@ -65,28 +105,16 @@ func Xray(ctx context.Context, cache, arch string) ([]byte, error) {
 	path := filepath.Join(cache, "xray-"+XrayVersion+"-"+want.name)
 	url := "https://github.com/XTLS/Xray-core/releases/download/v" + XrayVersion + "/" + want.name
 	data, err := os.ReadFile(path)
-	if err != nil || sum(data) != want.sha256 {
-		if data, err = get(ctx, url); err != nil {
-			return nil, problem.New("xray-download", "url", url, "path", path, "detail", err)
-		}
-		if sum(data) != want.sha256 {
-			return nil, problem.New("xray-download", "url", url, "path", path, "detail", "the checksum is wrong")
-		}
-		if err := errors.Join(os.MkdirAll(cache, 0o755), os.WriteFile(path, data, 0o644)); err != nil {
-			return nil, err
-		}
+	if err == nil && sum(data) == want.sha256 {
+		return data, nil
 	}
-	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		return nil, err
+	if data, err = get(ctx, url); err != nil {
+		return nil, problem.New("xray-download", "url", url, "path", path, "detail", err)
 	}
-	f, err := z.Open("xray")
-	if err != nil {
-		return nil, err
+	if sum(data) != want.sha256 {
+		return nil, problem.New("xray-download", "url", url, "path", path, "detail", "the checksum is wrong")
 	}
-	defer f.Close()
-	unpacked[arch], err = io.ReadAll(f)
-	return unpacked[arch], err
+	return data, errors.Join(os.MkdirAll(cache, 0o755), os.WriteFile(path, data, 0o644))
 }
 
 func sum(b []byte) string {

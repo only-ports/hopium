@@ -54,6 +54,24 @@ CREATE TABLE jobs (
 	ended INTEGER NOT NULL
 );
 CREATE TABLE used_profiles (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+`, `
+CREATE TABLE traffic (
+	hour INTEGER NOT NULL,
+	server TEXT NOT NULL,
+	name TEXT NOT NULL,
+	bytes INTEGER NOT NULL,
+	PRIMARY KEY (hour, server, name)
+) WITHOUT ROWID;
+CREATE TABLE counters (
+	server TEXT NOT NULL,
+	name TEXT NOT NULL,
+	value INTEGER NOT NULL,
+	PRIMARY KEY (server, name)
+) WITHOUT ROWID;
+CREATE TABLE totals (profile TEXT PRIMARY KEY, bytes INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE health (server TEXT PRIMARY KEY, is_down INTEGER NOT NULL, since INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE told (what TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE options (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 `}
 
 // Open opens the database or makes a new one.

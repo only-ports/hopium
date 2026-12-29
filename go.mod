@@ -3,6 +3,7 @@ module github.com/only-ports/hopium
 go 1.27.2
 
 require (
+	filippo.io/age v1.4.0
 	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20261221
 	github.com/only-ports/placebo v0.0.0
 	go.yaml.in/yaml/v4 v4.0.0
@@ -17,6 +18,7 @@ require (
 )
 
 require (
+	filippo.io/hpke v0.4.0 // indirect
 	github.com/andybalholm/brotli v1.0.6 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/btree v1.1.3 // indirect

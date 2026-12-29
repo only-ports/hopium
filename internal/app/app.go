@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -39,15 +41,20 @@ type App struct {
 	Connect func(ctx context.Context, n *fleet.Node) (remote.Machine, error)
 	// Programs returns Xray and the gate for a processor.
 	Programs func(ctx context.Context, arch string) (xray, gate []byte, err error)
+	// Data returns a list of sites or addresses that comes with Xray.
+	Data func(ctx context.Context, arch, name string) ([]byte, error)
 	// Dial connects from here, to see whether a node can be reached.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 
+	Web  *http.Client      // for lists of filters
 	Wait time.Duration     // for another command that works in this folder
 	Step func(name string) // is told what is being done: connect, programs or apply
 
 	mods module.Set
 	seed keys.Seed
 	key  remote.Key
+
+	saying sync.Mutex // several servers may have something to say at once
 }
 
 const (
@@ -61,7 +68,11 @@ const (
 func (a *App) path() string              { return filepath.Join(a.Dir, fileName) }
 func (a *App) secret(name string) string { return filepath.Join(a.Dir, secretsDir, name) }
 
-func (a *App) say(format string, args ...any) { fmt.Fprintf(a.Out, format+"\n", args...) }
+func (a *App) say(format string, args ...any) {
+	a.saying.Lock()
+	defer a.saying.Unlock()
+	fmt.Fprintf(a.Out, format+"\n", args...)
+}
 
 func (a *App) step(name string) {
 	if a.Step != nil {
@@ -96,6 +107,14 @@ func (a *App) load() (err error) {
 			xray, err = programs.Xray(ctx, a.Cache, arch)
 			return xray, gate, err
 		}
+	}
+	if a.Data == nil {
+		a.Data = func(ctx context.Context, arch, name string) ([]byte, error) {
+			return programs.Data(ctx, a.Cache, arch, name)
+		}
+	}
+	if a.Web == nil {
+		a.Web = http.DefaultClient
 	}
 	if a.Dial == nil {
 		a.Dial = (&net.Dialer{}).DialContext
@@ -144,7 +163,28 @@ func (a *App) save(e *fleet.Editor) (*fleet.Fleet, error) {
 	if _, err := a.result(e); err != nil {
 		return nil, err
 	}
-	return e.Save()
+	if err := a.keep(); err != nil { // what somebody has written by hand
+		return nil, err
+	}
+	f, err := e.Save()
+	if err != nil {
+		return nil, err
+	}
+	return f, a.keep()
+}
+
+// wanted returns the description that servers should work by, with the long lists inside.
+func (a *App) wanted(e *fleet.Editor) (*fleet.Fleet, []byte, error) {
+	data, err := e.Bytes()
+	if err != nil {
+		return nil, nil, err
+	}
+	full, err := fleet.Fill(data, a.list)
+	if err != nil {
+		return nil, nil, err
+	}
+	f, err := fleet.Parse(fileName, full)
+	return f, full, err
 }
 
 // confirm asks a question that is answered with yes or no.
@@ -202,6 +242,9 @@ func target[T any](list []T, kind, wanted string, object func(T) fleet.Object) (
 
 func nodeObject(n *fleet.Node) fleet.Object       { return n.Object }
 func entryObject(e *fleet.Entry) fleet.Object     { return e.Object }
+func routeObject(r *fleet.Route) fleet.Object     { return r.Object }
+func filterObject(x *fleet.Filter) fleet.Object   { return x.Object }
+func setObject(x *fleet.RuleSet) fleet.Object     { return x.Object }
 func groupObject(g *fleet.Group) fleet.Object     { return g.Object }
 func profileObject(p *fleet.Profile) fleet.Object { return p.Object }
 
@@ -220,7 +263,15 @@ func (a *App) planFor(ctx context.Context, s *node.State, f *fleet.Fleet, data [
 	if err != nil {
 		return nil, nil, err
 	}
-	c, err := node.Render(f, a.mods, a.seed, n, lists)
+	logins, err := a.logins()
+	if err != nil {
+		return nil, nil, err
+	}
+	spent, err := a.spent()
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := node.Render(f, a.mods, a.seed, n, node.Beyond{Lists: lists, Logins: logins, Spent: spent})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -228,6 +279,15 @@ func (a *App) planFor(ctx context.Context, s *node.State, f *fleet.Fleet, data [
 	if !c.Empty {
 		a.step("programs")
 		if w.Xray, w.Gate, err = a.Programs(ctx, s.Arch); err != nil {
+			return nil, nil, err
+		}
+		w.Data = map[string][]byte{}
+		for _, name := range c.Data {
+			if w.Data[name], err = a.Data(ctx, s.Arch, name); err != nil {
+				return nil, nil, err
+			}
+		}
+		if err := known(f, w.Data); err != nil {
 			return nil, nil, err
 		}
 	}

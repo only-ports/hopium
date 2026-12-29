@@ -49,6 +49,10 @@ func refuse(status int, code string, values ...any) error {
 func on[In, Out any](p *Panel, path string, who access, f func(r *request, in In) (Out, error)) {
 	p.calls[path] = call{reflect.TypeFor[In](), reflect.TypeFor[Out](), func(w http.ResponseWriter, hr *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		if path != restorePath {
+			p.whole.RLock()
+			defer p.whole.RUnlock()
+		}
 		r := &request{Request: hr, w: w}
 		var in In
 		out, err := func() (out Out, err error) {
@@ -59,7 +63,11 @@ func on[In, Out any](p *Panel, path string, who access, f func(r *request, in In
 				return out, refuse(http.StatusUnauthorized, "login-needed")
 			}
 			if hr.Method != http.MethodGet && reflect.TypeFor[In]() != reflect.TypeFor[api.None]() {
-				d := json.NewDecoder(http.MaxBytesReader(w, hr.Body, 64<<10))
+				limit := int64(1 << 20)
+				if path == restorePath {
+					limit = 200 << 20
+				}
+				d := json.NewDecoder(http.MaxBytesReader(w, hr.Body, limit))
 				d.DisallowUnknownFields()
 				if err := d.Decode(&in); err != nil {
 					return out, refuse(http.StatusBadRequest, "request-wrong", "detail", err)
@@ -163,6 +171,29 @@ func (p *Panel) register() {
 	on(p, "PATCH /servers/{id}/entries/{entry}", owner, p.editEntry)
 	on(p, "DELETE /servers/{id}/entries/{entry}", owner, p.removeEntry)
 
+	on(p, "POST /servers/{id}/exits", owner, p.putExit)
+	on(p, "PATCH /servers/{id}/exits/{entry}", owner, p.putExit)
+	on(p, "DELETE /servers/{id}/exits/{entry}", owner, p.removeExit)
+
+	on(p, "POST /apply", owner, p.applyAll)
+	on(p, "GET /versions", owner, p.versions)
+	on(p, "POST /versions/back", owner, p.goBack)
+	on(p, "POST /routes", owner, p.addRoute)
+	on(p, "PATCH /routes/{id}", owner, p.editRoute)
+	on(p, "DELETE /routes/{id}", owner, p.removeRoute)
+	on(p, "GET /routes/{id}/where", owner, p.where)
+	on(p, "POST /filters", owner, p.addFilter)
+	on(p, "PATCH /filters/{id}", owner, p.editFilter)
+	on(p, "DELETE /filters/{id}", owner, p.removeFilter)
+	on(p, "GET /ready-lists", owner, func(r *request, _ api.None) ([]string, error) { return p.app().ReadyLists(r.Context()) })
+	on(p, "POST /rule-sets", owner, p.addRuleSet)
+	on(p, "PATCH /rule-sets/{id}", owner, p.editRuleSet)
+	on(p, "DELETE /rule-sets/{id}", owner, p.removeRuleSet)
+	on(p, "GET /traffic", owner, p.traffic)
+
+	on(p, "POST /groups", owner, p.addGroup)
+	on(p, "PATCH /groups/{id}", owner, p.editGroup)
+	on(p, "POST /groups/{id}/remove", owner, p.removeGroup)
 	on(p, "POST /profiles", owner, p.addProfile)
 	on(p, "PATCH /profiles/{id}", owner, p.editProfile)
 	on(p, "DELETE /profiles/{id}", owner, p.removeProfile)
@@ -176,6 +207,14 @@ func (p *Panel) register() {
 	on(p, "POST /settings/spare-codes", owner, p.spareCodes)
 	on(p, "POST /settings/language", owner, p.language)
 	on(p, "POST /settings/log-out", owner, p.endSession)
+	on(p, "POST /settings/telegram", owner, p.setTelegram)
+	on(p, "POST /settings/webhook", owner, p.setWebhook)
+	on(p, "POST /settings/notices", owner, p.setNotices)
+	on(p, "POST /settings/test", owner, p.testNotice)
+	on(p, "POST /settings/backup-password", owner, p.setBackupPassword)
+	on(p, "POST /settings/backup", owner, p.backupNow)
+	on(p, "POST /settings/take-backup", owner, p.takeBackup)
+	on(p, restorePath, anybody, p.restore)
 	on(p, "GET /journal", owner, p.journal)
 
 	// A page of another site can not change anything here.

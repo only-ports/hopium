@@ -50,6 +50,9 @@ if [ -s "$stage/want" ]; then
         cp "$(pick $lib/$program)" "$try/$program"
         chmod 700 "$try/$program"
     done
+    for list in geosite.dat geoip.dat; do
+        ! grep -q " $lib/$list\$" "$stage/want" || ln -s "$(pick $lib/$list)" "$try/$list"
+    done
     "$try/xray" run -test -config "$(pick $etc/xray.json)" > "$stage/test.log" 2>&1 || refused Xray
     "$try/hopium-gate" check -config "$(pick $etc/gate.json)" > "$stage/test.log" 2>&1 || refused gate
 fi

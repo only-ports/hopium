@@ -30,7 +30,7 @@ In the browser:
 Start in the terminal:
   hopium init                          make hopium.yaml and the secrets in this folder
   hopium add server NAME ADDRESS       [--protocol PROTOCOL] [--site SITE] [--port PORT] [--ssh USER@HOST:PORT]
-  hopium add profile NAME              give somebody access  [--until 2027-03-01] [--group GROUP]
+  hopium add profile NAME              give somebody access  [--until 2027-03-01] [--group GROUP] [--traffic "100 GB a month"]
   hopium apply [SERVER]                bring servers to what the file says
 
 Every day:
@@ -45,6 +45,12 @@ Less often:
   hopium add entry SERVER PROTOCOL     vless-xhttp, vless, placebo or amneziawg  [--port PORT] [--set FIELD=VALUE]
   hopium remove entry SERVER ENTRY
   hopium remove server NAME            take Hopium off a server  [--gone when the machine is lost]
+  hopium where ROUTE SITE              which rule fits a site and where it comes out
+  hopium history                       what has changed in the file
+  hopium back [VERSION]                make an older version the present one, without a name the last one that was applied
+  hopium lists                         renew the lists of sites that come from the network
+  hopium backup FILE                   everything in one encrypted file
+  hopium restore FILE                  the same back into this folder
   hopium trust SERVER                  confirm the key of a server that was installed again
   hopium version
 
@@ -91,10 +97,10 @@ func (f fields) Set(s string) error {
 
 func run(ctx context.Context, args []string) error {
 	var x struct {
-		dir, ssh, protocol, site, group, until, files string
-		port, phone                                   int
-		yes, qr, gone, demo                           bool
-		listen                                        string
+		dir, ssh, protocol, site, group, until, limit, files string
+		port, phone                                          int
+		yes, qr, gone, demo                                  bool
+		listen                                               string
 	}
 	set := fields{}
 	flags := flag.NewFlagSet("hopium", flag.ContinueOnError)
@@ -116,6 +122,7 @@ func run(ctx context.Context, args []string) error {
 		"add profile": func() {
 			flags.StringVar(&x.group, "group", "", "")
 			flags.StringVar(&x.until, "until", "", "")
+			flags.StringVar(&x.limit, "traffic", "", "")
 		},
 		"add entry": func() {
 			flags.IntVar(&x.port, "port", 0, "")
@@ -202,7 +209,7 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}},
 		{"add profile", 1, 1, func() error {
-			_, err := a.AddProfile(ctx, app.NewProfile{Name: names[0], Group: x.group, Until: x.until})
+			_, err := a.AddProfile(ctx, app.NewProfile{Name: names[0], Group: x.group, Until: x.until, Traffic: x.limit})
 			return err
 		}},
 		{"add entry", 2, 2, func() error {
@@ -211,6 +218,12 @@ func run(ctx context.Context, args []string) error {
 		{"remove server", 1, 1, func() error { return a.RemoveServer(ctx, names[0], x.gone) }},
 		{"remove profile", 1, 1, func() error { return a.RemoveProfile(ctx, names[0]) }},
 		{"remove entry", 2, 2, func() error { return a.RemoveEntry(names[0], names[1]) }},
+		{"where", 2, 2, func() error { return a.PrintWhere(ctx, names[0], names[1]) }},
+		{"history", 0, 0, a.PrintVersions},
+		{"back", 0, 1, func() error { return a.PrintGoBack(names[0]) }},
+		{"lists", 0, 0, func() error { return a.PrintLists(ctx) }},
+		{"backup", 1, 1, func() error { return t.backup(a, names[0]) }},
+		{"restore", 1, 1, func() error { return t.restore(a, names[0]) }},
 		{"version", 0, 0, func() error {
 			fmt.Printf("hopium %s, Xray %s\n", programs.Version, programs.XrayVersion)
 			return nil

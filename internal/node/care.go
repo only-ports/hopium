@@ -28,7 +28,8 @@ func OpenPorts(ctx context.Context, m remote.Machine, ports []Port) error {
 	return err
 }
 
-// Traffic returns how many bytes profiles have sent and received since Xray has started, by their ids.
+// Traffic returns how many bytes went through since Xray has started: by the names of clients like "anna|home", and by
+// "link:" with the id of a node that has sent them here.
 func Traffic(ctx context.Context, m remote.Machine) (map[string]int64, error) {
 	out, err := run(ctx, m, "traffic", xrayBinary, apiSocket)
 	if err != nil {
@@ -50,8 +51,22 @@ func parseTraffic(text string) (map[string]int64, error) {
 	sum := map[string]int64{}
 	for _, s := range x.Stat { // user>>>anna-7k3f|home>>>traffic>>>uplink
 		name, _ := strings.CutPrefix(s.Name, "user>>>")
-		id, _, _ := strings.Cut(name, "|")
-		sum[id] += s.Value
+		name, _, _ = strings.Cut(name, ">>>traffic")
+		if strings.HasPrefix(name, linkPrefix) {
+			name, _, _ = strings.Cut(name, ">") // several ways of one node are one link
+		}
+		sum[name] += s.Value
 	}
 	return sum, nil
+}
+
+// UsedBy returns the bytes of one profile.
+func UsedBy(counters map[string]int64, profile string) int64 {
+	var sum int64
+	for name, n := range counters {
+		if strings.HasPrefix(name, profile+"|") {
+			sum += n
+		}
+	}
+	return sum
 }

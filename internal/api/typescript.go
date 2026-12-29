@@ -32,6 +32,9 @@ func (w *writer) name(t reflect.Type) string {
 	case reflect.Int, reflect.Int64:
 		return "number"
 	case reflect.Slice:
+		if t.Elem().Kind() == reflect.Uint8 {
+			return "string" // base64
+		}
 		return w.name(t.Elem()) + "[]"
 	case reflect.Map:
 		return "Record<string, " + w.name(t.Elem()) + ">"

@@ -52,6 +52,7 @@ type List struct {
 	Node     string        `json:"node"`
 	Entries  []ListEntry   `json:"entries"`
 	Routes   []ListRoute   `json:"routes"`
+	Links    []ListLink    `json:"links,omitempty"`
 	Profiles []ListProfile `json:"profiles"`
 	Removed  []ListRemoved `json:"removed"`
 
@@ -74,6 +75,12 @@ type (
 		ID     string `json:"id"`
 		Name   string `json:"name"`
 		Number int    `json:"number"`
+		Way    string `json:"way,omitempty"`   // the names of nodes when there are several
+		Rules  string `json:"rules,omitempty"` // a hash
+	}
+	ListLink struct { // from another node
+		From string `json:"from"`
+		Name string `json:"name"`
 	}
 	ListProfile struct {
 		ID       string   `json:"id"`
@@ -83,6 +90,7 @@ type (
 		Revision int      `json:"revision"`
 		Number   int      `json:"number"`
 		Until    string   `json:"until,omitempty"` // the last day
+		Spent    bool     `json:"spent,omitempty"` // no traffic is left, so nobody gets in
 	}
 	ListRemoved struct {
 		ID       string `json:"id"`
@@ -97,21 +105,43 @@ type Config struct {
 	List       List
 	Ports      []Port
 	Sites      []string // that have to be opened from the node first
+	Data       []string // files of Xray with lists of sites or addresses
 	Empty      bool     // there is nothing to run
 }
 
 // End is the moment when the access of a profile ends: after its last day, in UTC.
-func End(p *fleet.Profile) time.Time {
-	if p.Until.IsZero() {
-		return p.Until
+func End(f *fleet.Fleet, p *fleet.Profile) time.Time {
+	day := f.UntilOf(p)
+	if day.IsZero() {
+		return day
 	}
-	return p.Until.AddDate(0, 0, 1)
+	return day.AddDate(0, 0, 1)
 }
 
-// Render makes the configs of a node. The lists are for the phones that ask its gate.
-func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, lists map[string]gateconfig.List) (*Config, error) {
+// Beyond is what a node needs to know and the description does not say.
+type Beyond struct {
+	Lists  map[string]gateconfig.List // for the phones that ask the gate
+	Logins map[string]Login           // of exits, by their ids
+	Spent  map[string]bool            // profiles that have used up their traffic
+}
+
+// Login lets a node through a proxy.
+type Login struct {
+	User     string `json:"user"`
+	Password string `json:"password"`
+}
+
+// Render makes the configs of a node.
+func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, more Beyond) (*Config, error) {
 	c := &Config{List: List{Node: n.ID, Entries: []ListEntry{}, Routes: []ListRoute{}, Profiles: []ListProfile{}, Removed: []ListRemoved{}}}
 	uses := f.Uses(n)
+	people := slices.DeleteFunc(slices.Clone(uses), func(u fleet.Use) bool { return more.Spent[u.Profile.ID] })
+	t := &traffic{fleet: f, mods: mods, seed: seed, node: n, logins: more.Logins, outbounds: map[string]bool{}}
+	if err := t.plan(); err != nil {
+		return nil, err
+	}
+	c.Data = t.data()
+	linking := mods.Linking(n)
 	gate := gateconfig.Config{Xray: xraySocket, Entries: []gateconfig.Entry{}, Ends: map[string]time.Time{}}
 	var inbounds []obj
 	for _, plain := range n.Active() {
@@ -128,7 +158,7 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, list
 		c.Sites = append(c.Sites, e.Sites()...)
 		c.List.Entries = append(c.List.Entries, ListEntry{e.ID, e.Protocol, port, e.Revision, e.Settings()})
 		users, clients := []gateconfig.User{}, []obj{}
-		for _, u := range uses {
+		for _, u := range people {
 			phones, err := e.Users(u)
 			if err != nil {
 				return nil, err
@@ -141,6 +171,16 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, list
 				}
 				user["email"] = u.Name()
 				clients = append(clients, user)
+			}
+		}
+		if plain == linking {
+			for _, from := range t.arrivals {
+				account, _, err := e.Between(from.From.ID, from.Way.Key())
+				if err != nil {
+					return nil, err
+				}
+				account["email"] = linkName(from.From.ID, from.Way)
+				clients = append(clients, account)
 			}
 		}
 		if e.Module.Runs == module.Gate {
@@ -161,28 +201,30 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, list
 		return c, nil
 	}
 	if len(gate.Entries) > 0 {
-		if gate.Lists = lists; len(lists) > 0 {
-			c.List.Lists = hash(render(lists))
+		if gate.Lists = more.Lists; len(more.Lists) > 0 {
+			c.List.Lists = hash(render(more.Lists))
 		}
 		clients := []obj{}
-		for _, u := range uses {
+		for _, u := range people {
 			clients = append(clients, obj{"id": seed.Account(n.ID, u.Profile.ID, u.Route.ID, u.Profile.Revision), "email": u.Name()})
 		}
 		inbounds = append(inbounds, obj{"tag": tagGate, "listen": xraySocket, "protocol": "vless",
 			"settings": obj{"clients": clients, "decryption": "none"}})
 	}
-	c.fillList(f, uses)
+	c.fillList(f, uses, more.Spent)
+	c.fillWays(t)
 	for _, u := range uses {
-		if end := End(u.Profile); !end.IsZero() {
+		if end := End(f, u.Profile); !end.IsZero() {
 			gate.Ends[u.Name()] = end
 		}
 	}
-	c.Xray = render(xray(f, n, inbounds))
+	t.sniff(inbounds)
+	c.Xray = render(xray(t, inbounds))
 	c.Gate = render(gate)
 	for _, in := range inbounds {
 		in["settings"].(obj)["clients"] = nil
 	}
-	c.List.XrayShape = hash(render(xray(f, n, inbounds)))
+	c.List.XrayShape = hash(render(xray(t, inbounds)))
 	for i := range gate.Entries {
 		gate.Entries[i].Users = nil
 	}
@@ -191,10 +233,10 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, list
 	return c, nil
 }
 
-func (c *Config) fillList(f *fleet.Fleet, uses []fleet.Use) {
+func (c *Config) fillList(f *fleet.Fleet, uses []fleet.Use, spent map[string]bool) {
 	for _, r := range f.Routes {
 		if slices.ContainsFunc(uses, func(u fleet.Use) bool { return u.Route == r }) {
-			c.List.Routes = append(c.List.Routes, ListRoute{r.ID, r.Name, r.Number})
+			c.List.Routes = append(c.List.Routes, ListRoute{ID: r.ID, Name: r.Name, Number: r.Number})
 		}
 	}
 	for _, u := range uses {
@@ -203,9 +245,9 @@ func (c *Config) fillList(f *fleet.Fleet, uses []fleet.Use) {
 			c.List.Profiles[last].Routes = append(c.List.Profiles[last].Routes, u.Route.ID)
 			continue
 		}
-		row := ListProfile{p.ID, p.Name, p.Group, []string{u.Route.ID}, p.Revision, p.Number, ""}
-		if !p.Until.IsZero() {
-			row.Until = p.Until.Format(time.DateOnly)
+		row := ListProfile{ID: p.ID, Name: p.Name, Group: p.Group, Routes: []string{u.Route.ID}, Revision: p.Revision, Number: p.Number, Spent: spent[p.ID]}
+		if until := f.UntilOf(p); !until.IsZero() {
+			row.Until = until.Format(time.DateOnly)
 		}
 		c.List.Profiles = append(c.List.Profiles, row)
 	}
@@ -216,20 +258,18 @@ func (c *Config) fillList(f *fleet.Fleet, uses []fleet.Use) {
 
 // xray returns the config of Xray. It depends on people only through the lists of clients: rules look at
 // the route in the name of a client, so that somebody can come or go without a restart.
-func xray(f *fleet.Fleet, n *fleet.Node, inbounds []obj) obj {
-	rules := []obj{
+func xray(t *traffic, inbounds []obj) obj {
+	rules := append([]obj{
 		{"inboundTag": []string{tagAPIIn}, "outboundTag": tagAPI},
 		{"inboundTag": []string{tagDNS}, "outboundTag": tagDirect},
-		{"ip": private, "outboundTag": tagBlock},
-	}
-	for _, r := range f.Routes {
-		if !r.Off && f.First(r) == n {
-			rules = append(rules, obj{"user": []string{`regexp:\|` + r.ID + "$"}, "outboundTag": tagDirect})
-		}
+	}, t.rules...)
+	routing := obj{"domainStrategy": "IPOnDemand", "rules": rules}
+	if len(t.balancers) > 0 {
+		routing["balancers"] = t.balancers
 	}
 	control := obj{"tag": tagAPIIn, "listen": apiSocket, "protocol": "dokodemo-door",
 		"settings": obj{"address": "127.0.0.1", "port": 1, "network": "unix"}}
-	return obj{
+	out := obj{
 		"log":    obj{"loglevel": "warning", "access": "none"},
 		"stats":  obj{},
 		"api":    obj{"tag": tagAPI, "services": []string{"HandlerService", "StatsService"}},
@@ -239,9 +279,13 @@ func xray(f *fleet.Fleet, n *fleet.Node, inbounds []obj) obj {
 		"dns": obj{"servers": []obj{{"address": "1.1.1.1", "unexpectedIPs": private}, {"address": "8.8.8.8", "unexpectedIPs": private}},
 			"tag": tagDNS, "enableParallelQuery": true, "queryStrategy": "UseSystem"},
 		"inbounds":  append([]obj{control}, inbounds...),
-		"outbounds": []obj{{"tag": tagBlock, "protocol": "blackhole"}, direct},
-		"routing":   obj{"domainStrategy": "IPOnDemand", "rules": rules},
+		"outbounds": append([]obj{{"tag": tagBlock, "protocol": "blackhole"}, direct}, t.more...),
+		"routing":   routing,
 	}
+	if len(t.watched) > 0 {
+		out["observatory"] = obj{"subjectSelector": t.watched, "probeUrl": probe, "probeInterval": "20s", "enableConcurrency": true}
+	}
+	return out
 }
 
 func render(v any) []byte {

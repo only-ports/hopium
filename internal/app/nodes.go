@@ -122,6 +122,9 @@ func (a *App) prepare(ctx context.Context, name string) (*fleet.Editor, []*visit
 	if err != nil {
 		return nil, nil, err
 	}
+	if name == "" {
+		nodes = f.Order()
+	}
 	var failed []error
 	var visits []*visit
 	a.step("connect")
@@ -145,7 +148,7 @@ func (a *App) prepare(ctx context.Context, name string) (*fleet.Editor, []*visit
 		}
 	}
 	e.Number(f)
-	f, data, err := e.Result()
+	f, data, err := a.wanted(e)
 	if err != nil {
 		return nil, visits, err
 	}
@@ -434,7 +437,7 @@ func (a *App) Status(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	_, data, err := e.Result()
+	f, data, err := a.wanted(e)
 	if err != nil {
 		return err
 	}
@@ -443,7 +446,7 @@ func (a *App) Status(ctx context.Context, name string) error {
 		if i > 0 {
 			a.say("")
 		}
-		if err := a.status(ctx, f, data, n); err != nil {
+		if err := a.status(ctx, f, data, f.Node(n.ID)); err != nil {
 			failed = append(failed, err)
 		}
 	}
@@ -565,26 +568,7 @@ func (a *App) RemoveServer(ctx context.Context, name string, gone bool) error {
 	if err != nil {
 		return err
 	}
-	e.Delete("nodes", n.ID)
-	routes := []string{}
-	for _, r := range f.Routes {
-		if f.First(r) == n {
-			routes = append(routes, r.ID)
-			e.Delete("routes", r.ID)
-		}
-	}
-	without := func(kind, id string, list []string) {
-		left := slices.DeleteFunc(slices.Clone(list), func(r string) bool { return slices.Contains(routes, r) })
-		if len(left) != len(list) {
-			e.Set(left, kind, id, "routes")
-		}
-	}
-	for _, g := range f.Groups {
-		without("groups", g.ID, g.Routes)
-	}
-	for _, p := range f.Profiles {
-		without("profiles", p.ID, p.Routes)
-	}
+	withoutNode(e, f, n)
 	if _, err := a.result(e); err != nil {
 		return errors.Join(problem.New("server-needed", "node", n.Title()), err)
 	}

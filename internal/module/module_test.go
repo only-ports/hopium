@@ -213,7 +213,7 @@ func TestIPv6Link(t *testing.T) {
 
 func TestLoad(t *testing.T) {
 	right := fstest.MapFS{}
-	for _, name := range []string{"module.yaml", "entry.json", "profile.json", "link.txt"} {
+	for _, name := range []string{"module.yaml", "entry.json", "profile.json", "link.txt", "outbound.json"} {
 		data, err := fs.ReadFile(modules.FS, "vless/"+name)
 		if err != nil {
 			t.Fatal(err)

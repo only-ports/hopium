@@ -1,6 +1,6 @@
 # How to describe a protocol
 
-A protocol is a folder with four files and no code. [modules/vless](../modules/vless) is the shortest example.
+A protocol is a folder with a few files and no code. [modules/vless](../modules/vless) is the shortest example.
 
 | File | What it is |
 |---|---|
@@ -8,8 +8,9 @@ A protocol is a folder with four files and no code. [modules/vless](../modules/v
 | `entry.json` | the entry on the server |
 | `profile.json` | one profile at this entry |
 | `link.txt` | what an app imports |
+| `outbound.json` | how another server comes in here, only with `links` |
 
-The last three are templates of [Go](https://pkg.go.dev/text/template).
+All but the first are templates of [Go](https://pkg.go.dev/text/template).
 
 ## module.yaml
 
@@ -20,6 +21,7 @@ about: One or two sentences for people.
 runs: xray          # or gate
 network: tcp        # or udp
 port: 443           # offered first
+links: 1            # other servers can come in through it, the highest number is taken first
 phones: 3           # only when every phone needs a key of its own, at most 6
 apps: [v2rayNG]
 fields:             # what the owner can set in hopium.yaml
@@ -64,6 +66,7 @@ Keys are made from the seed, the ids and the revision, so they are never stored 
 | `.Profile.id` | `profile.json`, `link.txt` |
 | `.Address`, the address of a phone in the tunnel, only with `phones` | `profile.json`, `link.txt` |
 | `.Host`, `.Port`, `.Title` | `link.txt` |
+| `.Address`, `.Port`, and `.Profile` with the keys of the other server | `outbound.json` |
 
 Functions: `json` for a value in JSON, `query` and `path` for parts of a link. `number .Entry.noise 0 16 32` takes a number
 from 16 to 32 out of byte 0 of a `hex` key, so that every entry has its own and both sides have the same.

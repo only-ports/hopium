@@ -1,12 +1,20 @@
 <!-- The sections and the page that is open. On a phone the sections are at the bottom. -->
 <script lang="ts">
   import { fleet } from "../fleet.svelte.ts";
+  import Group from "../access/Group.svelte";
+  import ChangesBar from "../changes/ChangesBar.svelte";
+  import History from "../changes/History.svelte";
   import Brand from "../parts/Brand.svelte";
   import Icon from "../parts/Icon.svelte";
   import Problems from "../parts/Problems.svelte";
   import ThemeButton from "../parts/ThemeButton.svelte";
+  import Toast from "../parts/Toast.svelte";
   import type { IconName } from "../parts/icons.ts";
   import { router } from "../router.svelte.ts";
+  import FilterPage from "../routes/FilterPage.svelte";
+  import RoutePage from "../routes/RoutePage.svelte";
+  import Routes from "../routes/Routes.svelte";
+  import SetPage from "../routes/SetPage.svelte";
   import { session } from "../session.svelte.ts";
   import { t, type Key } from "../words.svelte.ts";
   import Access from "./Access.svelte";
@@ -23,12 +31,14 @@
   const sections: { path: string; icon: IconName; label: Key }[] = [
     { path: "", icon: "overview", label: "overview.title" },
     { path: "servers", icon: "nodes", label: "servers.title" },
+    { path: "routes", icon: "route", label: "routes.title" },
     { path: "access", icon: "people", label: "access.title" },
     { path: "settings", icon: "settings", label: "settings.title" },
   ];
 
   const place = $derived(router.parts.join("/"));
-  const [section, id] = $derived([router.parts[0] ?? "", router.parts[1]]);
+  const [section, id, third] = $derived([router.parts[0] ?? "", router.parts[1], router.parts[2]]);
+  const has = (list: { id: string }[], one: string) => list.some((x) => x.id === one);
   const current = $derived(section === "phone" ? "access" : section);
 
   void fleet.load();
@@ -57,7 +67,7 @@
     {#if session.now?.demo}<p class="strip">{t("demo.inside")}</p>{/if}
     {#if fleet.isAway}<p class="strip danger" role="alert">{t("away.inside")}</p>{/if}
     {#if section === "settings"}
-      {#if id === "journal"}<Journal />{:else}<Settings />{/if}
+      {#if id === "journal"}<Journal />{:else if id === "history"}<History />{:else}<Settings />{/if}
     {:else if fleet.state?.problems.length}
       <div class="page-body">
         <h1 class="page-title">{t("broken.title")}</h1>
@@ -71,11 +81,18 @@
         {:else if place === "servers"}<Servers />
         {:else if place === "servers/new"}<NewServer />
         {:else if section === "servers" && fleet.server(id)}<Server {id} />
+        {:else if place === "routes"}<Routes />
+        {:else if section === "routes" && id === "lists" && has(fleet.state.filters, third)}<FilterPage id={third} />
+        {:else if section === "routes" && id === "sets" && has(fleet.state.ruleSets, third)}<SetPage id={third} />
+        {:else if section === "routes" && has(fleet.state.routes, id)}<RoutePage {id} />
         {:else if place === "access"}<Access />
+        {:else if section === "access" && id === "groups" && has(fleet.state.groups, third)}<Group id={third} />
         {:else if section === "access" && fleet.profile(id)}<Profile {id} />
         {:else if section === "phone" && fleet.profile(id)}<Phone {id} />
         {:else}<Missing />{/if}
       {/key}
     {/if}
+    <ChangesBar />
   </main>
 </div>
+<Toast />

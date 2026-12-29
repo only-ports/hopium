@@ -29,9 +29,20 @@ func (p *Panel) state(*request, api.None) (api.State, error) {
 	if out.Allow, err = a.Allow(); err != nil {
 		return out, err
 	}
-	used, err := p.store.UsedProfiles()
+	came, err := p.store.UsedProfiles()
 	if err != nil {
 		return out, err
+	}
+	count, err := p.count(a, f)
+	if err != nil {
+		return out, err
+	}
+	if err := p.describe(a, f, &out); err != nil {
+		out.Problems = problems(err)
+		return out, nil
+	}
+	if list := p.backups(); len(list) > 0 {
+		out.Backup = list[0].At
 	}
 	for _, m := range mods {
 		out.Protocols = append(out.Protocols, toProtocol(m))
@@ -41,6 +52,9 @@ func (p *Panel) state(*request, api.None) (api.State, error) {
 	defer p.mu.Unlock()
 	for _, n := range f.Nodes {
 		s := api.Server{ID: n.ID, Name: n.Title(), Address: n.Address, SSH: n.SSH, Look: p.looks[n.ID]}
+		for _, x := range n.Exits {
+			s.Exits = append(s.Exits, api.Exit{ID: x.ID, Name: x.Title(), Type: x.Type, Address: x.Address, HasLogin: a.HasLogin(x.ID)})
+		}
 		if j := p.jobs[n.ID]; j != nil {
 			now := *j
 			s.Job = &now
@@ -58,16 +72,24 @@ func (p *Panel) state(*request, api.None) (api.State, error) {
 		out.Servers = append(out.Servers, s)
 	}
 	for _, g := range f.Groups {
-		out.Groups = append(out.Groups, api.Group{ID: g.ID, Name: g.Title()})
+		one := api.Group{ID: g.ID, Name: g.Title(), Off: g.Off, Routes: g.Routes, Traffic: g.Traffic.String(), Limit: g.Traffic.Bytes, Used: count.groups[g.ID]}
+		if !g.Until.IsZero() {
+			one.Until = g.Until.Format(time.DateOnly)
+		}
+		out.Groups = append(out.Groups, one)
 	}
 	for _, x := range f.Profiles {
-		one := api.Profile{ID: x.ID, Name: x.Title(), Group: x.Group, Off: x.Off, Used: used[x.ID], PhonesGiven: x.Given}
-		if !x.Until.IsZero() {
-			one.Until, one.Ended = x.Until.Format(time.DateOnly), !p.Now().Before(node.End(x))
+		one := api.Profile{ID: x.ID, Name: x.Title(), Group: x.Group, Off: x.Off, Connected: came[x.ID], PhonesGiven: x.Given,
+			OwnRoutes: x.Routes != nil, OwnUntil: !x.Until.IsZero(), Traffic: x.Traffic.String(), Limit: x.Traffic.Bytes, Used: count.profiles[x.ID], Spent: count.spent[x.ID]}
+		if until := f.UntilOf(x); !until.IsZero() {
+			one.Until, one.Ended = until.Format(time.DateOnly), !p.Now().Before(node.End(f, x))
 		}
 		for _, r := range f.RoutesOf(x) {
-			if id := f.First(r).ID; !slices.Contains(one.Servers, id) {
-				one.Servers = append(one.Servers, id)
+			one.Routes = append(one.Routes, r.ID)
+			for _, n := range f.Starts(r) {
+				if !slices.Contains(one.Servers, n.ID) {
+					one.Servers = append(one.Servers, n.ID)
+				}
 			}
 		}
 		out.Profiles = append(out.Profiles, one)
@@ -177,7 +199,7 @@ func (p *Panel) look(r *request, _ api.None) (api.Look, error) {
 	}
 	j, last := p.jobs[id], p.looks[id]
 	p.mu.Unlock()
-	if j != nil && j.State == "running" {
+	if j != nil && (j.State == "running" || j.State == "queued") {
 		if last == nil {
 			last = &api.Look{State: "empty"}
 		}
@@ -292,64 +314,70 @@ func (p *Panel) start(id, kind string, work func(ctx context.Context, a *app.App
 	name := n.Title()
 	j := &api.Job{Kind: kind, State: "running", Started: p.Now().Unix()}
 	p.mu.Lock()
-	if old := p.jobs[id]; old != nil && old.State == "running" {
+	if old := p.jobs[id]; old != nil && (old.State == "running" || old.State == "queued") {
 		p.mu.Unlock()
 		return refuse(http.StatusConflict, "node-busy", "node", name)
 	}
 	p.jobs[id] = j
 	p.mu.Unlock()
+	p.work.Go(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+		defer cancel()
+		if p.do(ctx, id, name, j, work) == nil {
+			p.lookAround(ctx, id)
+		}
+	})
+	return nil
+}
+
+// do carries a job out and writes down how it went.
+func (p *Panel) do(ctx context.Context, id, name string, j *api.Job, work func(ctx context.Context, a *app.App) error) error {
 	if err := p.keepJob(id, *j); err != nil {
-		return err
+		p.Log.Println("job:", err)
 	}
 	step := func(s string) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		j.Step = s
 	}
-	p.work.Go(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
-		defer cancel()
-		a := p.app()
-		a.Step = step
-		err := work(ctx, a)
-		gone := kind == "remove" && err == nil
-		if !gone {
-			step("look")
-			if _, err := p.lookNow(ctx, id); err != nil {
-				p.Log.Println("look:", err)
-			}
+	a := p.app()
+	a.Step = step
+	failed := work(ctx, a)
+	gone := j.Kind == "remove" && failed == nil
+	if !gone {
+		step("look")
+		if _, err := p.lookNow(ctx, id); err != nil {
+			p.Log.Println("look:", err)
 		}
-		p.mu.Lock()
-		j.State, j.Problems, j.Step, j.Ended = "done", problems(err), "", p.Now().Unix()
-		if err != nil {
-			j.State = "failed"
-		}
-		done := *j
-		if gone {
-			delete(p.jobs, id)
-			delete(p.looks, id)
-			delete(p.began, id)
-		}
-		p.mu.Unlock()
-		switch {
-		case gone:
-			err = p.store.DeleteJob(id)
-			p.note("server-removed", "name", name)
-		case err != nil:
-			p.note("server-failed", "name", name)
-			err = p.keepJob(id, done)
-		default:
-			p.note("server-applied", "name", name)
-			err = p.keepJob(id, done)
-		}
-		if err != nil {
-			p.Log.Println("job:", err)
-		}
-		if done.State == "done" {
-			p.lookAround(ctx, id)
-		}
-	})
-	return nil
+	}
+	p.mu.Lock()
+	j.State, j.Problems, j.Step, j.Ended = "done", problems(failed), "", p.Now().Unix()
+	if failed != nil {
+		j.State = "failed"
+	}
+	done := *j
+	if gone {
+		delete(p.jobs, id)
+		delete(p.looks, id)
+		delete(p.began, id)
+	}
+	p.mu.Unlock()
+	var err error
+	switch {
+	case gone:
+		err = p.store.DeleteJob(id)
+		p.note("server-removed", "name", name)
+	case failed != nil:
+		p.event("server-failed", "name", name)
+		err = p.keepJob(id, done)
+	default:
+		p.note("server-applied", "name", name)
+		err = p.keepJob(id, done)
+	}
+	if err != nil {
+		p.Log.Println("job:", err)
+	}
+	return failed
 }
 
 func (p *Panel) keepJob(id string, j api.Job) error {

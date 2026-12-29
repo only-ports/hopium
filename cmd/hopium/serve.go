@@ -32,6 +32,9 @@ import (
 // usualListen is only this machine: the panel holds the keys of everything.
 const usualListen = "localhost:8737"
 
+// watchEvery is how often the panel looks at the servers and counts traffic.
+const watchEvery = 5 * time.Minute
+
 // terminal is what the commands about the panel need to know.
 type terminal struct {
 	dir, cache string
@@ -79,7 +82,7 @@ func (t terminal) serve(ctx context.Context, isDemo bool) error {
 	if pages == nil {
 		return errors.New("this build has no pages, make one with ./build.sh")
 	}
-	o := panel.Options{Dir: t.dir, Cache: t.cache, Pages: pages, Version: programs.Version, Demo: isDemo, Log: log.New(os.Stderr, "", log.LstdFlags|log.LUTC)}
+	o := panel.Options{Dir: t.dir, Cache: t.cache, Pages: pages, Say: web.Say, Version: programs.Version, Demo: isDemo, Log: log.New(os.Stderr, "", log.LstdFlags|log.LUTC)}
 	if isDemo {
 		dir, err := os.MkdirTemp("", "hopium-demo-")
 		if err != nil {
@@ -112,6 +115,9 @@ func (t terminal) serve(ctx context.Context, isDemo bool) error {
 	}
 	t.greet(code, isDemo)
 	s := &http.Server{Handler: p, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute, ErrorLog: o.Log}
+	watching, enough := context.WithCancel(ctx)
+	defer enough()
+	go p.Watch(watching, watchEvery)
 	stopped := make(chan error, 1)
 	go func() { stopped <- s.Serve(ln) }()
 	select {
@@ -239,19 +245,9 @@ func (t terminal) resetPassword(in *bufio.Reader) error {
 		return err
 	}
 	defer s.Close()
-	first, err := secret(in, fmt.Sprintf("New password, at least %d characters: ", login.LeastPassword))
+	first, err := newSecret(in, fmt.Sprintf("New password, at least %d characters: ", login.LeastPassword))
 	if err != nil {
 		return err
-	}
-	if !login.LongEnough(first) {
-		return problem.New("password-short", "least", login.LeastPassword)
-	}
-	again, err := secret(in, "Again: ")
-	if err != nil {
-		return err
-	}
-	if first != again {
-		return errors.New("the passwords are not the same, nothing was changed")
 	}
 	if err := errors.Join(s.SetPassword(login.Hash(first), 0), s.Note(time.Now(), "password-reset", nil)); err != nil {
 		return err
@@ -292,6 +288,25 @@ func (t terminal) resetCode(in *bufio.Reader) error {
 	}
 }
 
+// newSecret asks for a new password twice.
+func newSecret(in *bufio.Reader, question string) (string, error) {
+	first, err := secret(in, question)
+	if err != nil {
+		return "", err
+	}
+	if !login.LongEnough(first) {
+		return "", problem.New("password-short", "least", login.LeastPassword)
+	}
+	again, err := secret(in, "Again: ")
+	if err != nil {
+		return "", err
+	}
+	if first != again {
+		return "", errors.New("the passwords are not the same")
+	}
+	return first, nil
+}
+
 // secret reads a line without showing it.
 func secret(in *bufio.Reader, question string) (string, error) {
 	fmt.Print(question)
@@ -302,4 +317,58 @@ func secret(in *bufio.Reader, question string) (string, error) {
 	data, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Println()
 	return string(data), err
+}
+
+// backup writes everything into one file. The database comes along when there is a panel in this folder.
+func (t terminal) backup(a *app.App, path string) error {
+	password, err := newSecret(a.In, "A password for this backup, without it nobody can open the file: ")
+	if err != nil {
+		return err
+	}
+	extra := map[string]string{}
+	if _, err := os.Stat(filepath.Join(t.dir, panel.Database)); err == nil {
+		s, err := store.Open(filepath.Join(t.dir, panel.Database))
+		if err != nil {
+			return err
+		}
+		defer s.Close()
+		copied := filepath.Join(t.dir, ".backup.db")
+		_ = os.Remove(copied)
+		defer os.Remove(copied)
+		if err := s.Copy(copied); err != nil {
+			return err
+		}
+		extra[panel.Database] = copied
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(a.Backup(f, password, extra), f.Close()); err != nil {
+		return errors.Join(err, os.Remove(path))
+	}
+	fmt.Println("Everything is in " + path + ". Keep it on another machine.")
+	return nil
+}
+
+func (t terminal) restore(a *app.App, path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	fmt.Println("Stop the panel first if it works in this folder.")
+	password, err := secret(a.In, "Password of the backup: ")
+	if err != nil {
+		return err
+	}
+	was, err := a.Restore(f, password)
+	if err != nil {
+		return err
+	}
+	if was != "" {
+		fmt.Println("What was here before is in " + filepath.Join(t.dir, was) + ".")
+	}
+	fmt.Println("Done. Look at how the servers differ from the backup: hopium plan")
+	return nil
 }

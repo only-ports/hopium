@@ -16,7 +16,7 @@ class Fleet {
 
   readonly servers = $derived(this.state?.servers ?? []);
   readonly profiles = $derived(this.state?.profiles ?? []);
-  readonly isWorking = $derived(this.servers.some((s) => s.job?.state === "running"));
+  readonly isWorking = $derived(this.servers.some((s) => s.job?.state === "running" || s.job?.state === "queued"));
 
   async load() {
     try {
@@ -84,5 +84,6 @@ export const siteOf = (entry: Entry) => entry.fields.site ?? entry.fields.server
 export function accessOf(p: Profile): Health {
   if (p.off) return { level: "off", text: "access.off" };
   if (p.ended) return { level: "off", text: "access.ended" };
-  return p.used ? { level: "good", text: "access.used" } : { level: "off", text: "access.unused" };
+  if (p.spent) return { level: "warning", text: "access.spent" };
+  return p.connected ? { level: "good", text: "access.used" } : { level: "off", text: "access.unused" };
 }

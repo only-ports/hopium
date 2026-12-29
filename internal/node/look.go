@@ -2,9 +2,11 @@ package node
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -102,6 +104,11 @@ func parseState(text string, now time.Time) *State {
 			}
 		case kind == "DESCRIPTION":
 			s.Description, _ = base64.StdEncoding.DecodeString(rest)
+			if z, err := gzip.NewReader(bytes.NewReader(s.Description)); err == nil { // long lists are in it too
+				if text, err := io.ReadAll(z); err == nil {
+					s.Description = text
+				}
+			}
 		case kind == "LISTEN" && len(words) >= 3:
 			s.Listeners = append(s.Listeners, parseListener(words))
 		}

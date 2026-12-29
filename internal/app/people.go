@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"rsc.io/qr"
@@ -24,6 +26,8 @@ type NewProfile struct {
 	Name  string
 	Group string // may be empty while there is only one
 	Until string // the last day, or empty
+
+	Traffic string // a limit, or empty
 }
 
 // AddProfile gives access to somebody, prints the links and returns the id. It works at once and nobody else
@@ -59,6 +63,7 @@ func (a *App) AddProfile(ctx context.Context, x NewProfile) (string, error) {
 		}
 		e.Set(day, "profiles", id, "until")
 	}
+	set(e, &x.Traffic, "profiles", id, "traffic")
 	if f, err = a.result(e); err != nil {
 		return "", err
 	}
@@ -67,7 +72,7 @@ func (a *App) AddProfile(ctx context.Context, x NewProfile) (string, error) {
 		return "", err
 	}
 	a.say("%s is in %s.", x.Name, group.Title())
-	failed := a.access(ctx, e, f, id, nil)
+	failed := a.access(ctx, e, f, nil, []string{id}, nil)
 	return id, errors.Join(failed, a.printLinks(e, f, f.Profile(id), Show{Code: true}))
 }
 
@@ -91,6 +96,10 @@ type ProfileEdit struct {
 	Name  *string
 	Until *string // empty is no end
 	Off   *bool
+
+	Traffic *string   // empty is no limit
+	Group   *string   // the id of another group
+	Routes  *[]string // instead of those of the group, an empty list goes back to them
 }
 
 // EditProfile changes a profile everywhere at once.
@@ -118,6 +127,14 @@ func (a *App) EditProfile(ctx context.Context, id string, x ProfileEdit) error {
 				e.Set(true, "profiles", p.ID, "off")
 			}
 		}
+		set(e, x.Traffic, "profiles", p.ID, "traffic")
+		set(e, x.Group, "profiles", p.ID, "group")
+		if x.Routes != nil {
+			e.Delete("profiles", p.ID, "routes")
+			if len(*x.Routes) > 0 {
+				e.Set(*x.Routes, "profiles", p.ID, "routes")
+			}
+		}
 	})
 }
 
@@ -143,7 +160,7 @@ func (a *App) change(ctx context.Context, name, question string, edit func(*flee
 	if f, err = a.save(e); err != nil {
 		return err
 	}
-	failed := a.access(ctx, e, f, p.ID, before)
+	failed := a.access(ctx, e, f, before, []string{p.ID}, nil)
 	if now := f.Profile(p.ID); now != nil {
 		return errors.Join(failed, a.printLinks(e, f, now, Show{Code: true}))
 	}
@@ -153,44 +170,54 @@ func (a *App) change(ctx context.Context, name, question string, edit func(*flee
 func nodesOf(f *fleet.Fleet, p *fleet.Profile) map[string]bool {
 	out := map[string]bool{}
 	for _, r := range f.RoutesOf(p) {
-		out[f.First(r).ID] = true
+		for _, n := range f.Starts(r) {
+			out[n.ID] = true
+		}
 	}
 	return out
 }
 
-// routesAt counts the ways of a profile that start at a node.
-func routesAt(f *fleet.Fleet, n *fleet.Node, id string) int {
-	return len(slices.DeleteFunc(f.Uses(n), func(u fleet.Use) bool { return u.Profile.ID != id }))
-}
-
-// access brings one profile to the nodes it is about and leaves alone every other change that waits in the file.
-func (a *App) access(ctx context.Context, e *fleet.Editor, f *fleet.Fleet, id string, before map[string]bool) error {
+// access brings profiles and groups to the nodes they are about and leaves alone every other change that waits in the
+// file. Before is where they had access until now.
+func (a *App) access(ctx context.Context, e *fleet.Editor, f *fleet.Fleet, before map[string]bool, profiles, groups []string) error {
 	data, err := e.Bytes()
 	if err != nil {
 		return err
 	}
-	where := nodesOf(f, &fleet.Profile{Object: fleet.Object{Off: true}})
-	if p := f.Profile(id); p != nil {
-		where = nodesOf(f, p)
+	where := maps.Clone(before)
+	if where == nil {
+		where = map[string]bool{}
 	}
+	for _, id := range profiles {
+		if p := f.Profile(id); p != nil {
+			maps.Copy(where, nodesOf(f, p))
+		}
+	}
+	// All servers at once: somebody waits for the link.
+	problems := make([]error, len(f.Nodes))
+	var wait sync.WaitGroup
+	for i, n := range f.Nodes {
+		if where[n.ID] {
+			wait.Go(func() { problems[i] = a.accessAt(ctx, n, data, profiles, groups) })
+		}
+	}
+	wait.Wait()
 	var failed []error
 	var silent []string
-	for _, n := range f.Nodes {
-		if !where[n.ID] && !before[n.ID] {
-			continue
-		}
-		if err := a.accessAt(ctx, f, n, data, id); err != nil {
-			failed = append(failed, err, problem.New("access-waits", "node", n.Title()))
-			silent = append(silent, n.ID)
+	for i, err := range problems {
+		if err != nil {
+			failed = append(failed, err, problem.New("access-waits", "node", f.Nodes[i].Title()))
+			silent = append(silent, f.Nodes[i].ID)
 		}
 	}
 	if len(f.Nodes) > 1 {
 		a.spread(ctx, silent...)
 	}
+	a.settle()
 	return errors.Join(failed...)
 }
 
-func (a *App) accessAt(ctx context.Context, wanted *fleet.Fleet, n *fleet.Node, text []byte, id string) error {
+func (a *App) accessAt(ctx context.Context, n *fleet.Node, text []byte, profiles, groups []string) error {
 	m, err := a.Connect(ctx, n)
 	if err != nil {
 		return err
@@ -204,7 +231,7 @@ func (a *App) accessAt(ctx context.Context, wanted *fleet.Fleet, n *fleet.Node, 
 		a.say("%s: Hopium is not there yet. Run: hopium apply", n.Title())
 		return nil
 	}
-	data, err := fleet.Carry(s.Description, text, id)
+	data, err := fleet.Carry(s.Description, text, profiles, groups)
 	if err != nil {
 		return err
 	}
@@ -213,7 +240,7 @@ func (a *App) accessAt(ctx context.Context, wanted *fleet.Fleet, n *fleet.Node, 
 		return err
 	}
 	there := f.Node(n.ID)
-	if there == nil || routesAt(f, there, id) != routesAt(wanted, n, id) { // a new route, or a changed group
+	if there == nil {
 		return problem.New("access-needs-restart", "node", n.Title())
 	}
 	p, _, err := a.planFor(ctx, s, f, data, there)
@@ -227,6 +254,8 @@ func (a *App) accessAt(ctx context.Context, wanted *fleet.Fleet, n *fleet.Node, 
 		if err := a.put(ctx, &visit{node: there, machine: m, plan: p, data: data}); err != nil {
 			return err
 		}
+	} else if err := a.remember(n.ID, s.Description); err != nil {
+		return err
 	}
 	a.say("%s: done, nobody else has noticed.", n.Title())
 	return nil
@@ -273,6 +302,7 @@ func (a *App) Link(name string, x Show) error {
 
 // Way is an entry of a server for one profile: a link, or a file for every phone.
 type Way struct {
+	Node  *fleet.Node
 	Entry *module.Entry
 	Title string
 	File  string // the name of files, without the number of a phone and the ending
@@ -287,20 +317,25 @@ func (a *App) ways(f *fleet.Fleet, p *fleet.Profile) ([]*Way, error) {
 	var out []*Way
 	names := map[string]bool{}
 	for _, r := range f.RoutesOf(p) {
-		n := f.First(r)
-		for _, plain := range n.Active() {
-			e, err := a.mods.Bind(a.seed, n, plain)
-			if err != nil {
-				return nil, err
+		starts := slices.DeleteFunc(f.Starts(r), func(n *fleet.Node) bool { return n.Off })
+		for _, n := range starts {
+			for _, plain := range n.Active() {
+				e, err := a.mods.Bind(a.seed, n, plain)
+				if err != nil {
+					return nil, err
+				}
+				w := &Way{Node: n, Entry: e, Title: r.Title(), use: fleet.Use{Profile: p, Route: r}}
+				if len(starts) > 1 {
+					w.Title += ", " + n.Title()
+				}
+				if len(n.Active()) > 1 {
+					w.Title += " " + e.Module.Title
+				}
+				if e.Module.Phones > 0 {
+					w.File = tunnelName(r.ID, names)
+				}
+				out = append(out, w)
 			}
-			w := &Way{Entry: e, Title: r.Title(), use: fleet.Use{Profile: p, Route: r}}
-			if len(n.Active()) > 1 {
-				w.Title += " " + e.Module.Title
-			}
-			if e.Module.Phones > 0 {
-				w.File = tunnelName(r.ID, names)
-			}
-			out = append(out, w)
 		}
 	}
 	return out, nil
@@ -496,7 +531,7 @@ func (a *App) Arrives(ctx context.Context, id string) (bool, error) {
 		failed := 0
 		for _, m := range machines {
 			used, err := node.Traffic(ctx, m)
-			if used[p.ID] > 0 {
+			if node.UsedBy(used, p.ID) > 0 {
 				return true, nil
 			}
 			if err != nil && ctx.Err() == nil {
