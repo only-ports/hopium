@@ -37,6 +37,8 @@ type browser struct {
 	host   string
 	origin string
 	bearer string
+	proxy  string // the secret that the panel knows
+	shown  string // the one that comes with a request
 	world  *demo.World
 }
 
@@ -66,7 +68,7 @@ func (b *browser) at(now time.Time) {
 func (b *browser) start() {
 	b.t.Helper()
 	pages := fstest.MapFS{"index.html": {Data: []byte("<title>Hopium</title>")}, "assets/a.js": {Data: []byte("1")}, "theme.js": {Data: []byte("2")}}
-	p, err := panel.New(panel.Options{Dir: b.dir, Cache: b.t.TempDir(), Pages: pages, Version: "test", Adjust: b.world.Use, Prober: demo.Prober{},
+	p, err := panel.New(panel.Options{Dir: b.dir, Cache: b.t.TempDir(), Pages: pages, Version: "test", Adjust: b.world.Use, Prober: demo.Prober{}, Proxy: b.proxy,
 		Now: func() time.Time { return time.Unix(0, b.clock.Load()) }, Log: log.New(b.t.Output(), "", 0)})
 	if err != nil {
 		b.t.Fatal(err)
@@ -91,6 +93,9 @@ func (b *browser) send(method, path string, in any) *httptest.ResponseRecorder {
 	}
 	if b.bearer != "" {
 		r.Header.Set("Authorization", "Bearer "+b.bearer)
+	}
+	if b.shown != "" {
+		r.Header.Set(panel.ProxyHeader, b.shown)
 	}
 	if b.cookie != nil {
 		r.AddCookie(b.cookie)
@@ -154,18 +159,24 @@ func (b *browser) firstCode() string {
 
 func (b *browser) becomeOwner() {
 	b.t.Helper()
-	if s := call[api.Session](b, "POST /setup/password", api.SetPassword{Code: b.firstCode(), Password: password, Language: "en"}); s.Stage != "app" {
+	if s := call[api.Session](b, "POST /setup/password", api.SetPassword{Code: b.firstCode(), Password: password, Language: "en"}); s.Stage != "in" || s.Language != "en" || s.NeedsCode || s.Proof != "password" {
 		b.t.Fatal(s)
 	}
+}
+
+// turnCodesOn connects an app with codes.
+func (b *browser) turnCodesOn() {
+	b.t.Helper()
 	b.readSecret()
-	if s := call[api.Session](b, "POST /setup/app", api.Code{Code: b.code()}); s.Stage != "in" || s.Language != "en" {
+	b.refused(http.StatusUnprocessableEntity, "code-wrong", "POST /settings/app", api.Code{Code: "abcd-efgh"})
+	if s := call[api.Session](b, "POST /settings/app", api.Code{Code: b.code()}); s.Stage != "in" || !s.NeedsCode || s.Proof != "code" {
 		b.t.Fatal(s)
 	}
 }
 
 func (b *browser) readSecret() {
 	b.t.Helper()
-	text := strings.ReplaceAll(call[api.AppSetup](b, "GET /setup/app", nil).Secret, " ", "")
+	text := strings.ReplaceAll(call[api.AppSetup](b, "GET /settings/app", nil).Secret, " ", "")
 	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(text)
 	if err != nil {
 		b.t.Fatal(err)
@@ -291,8 +302,8 @@ func TestFirstRun(t *testing.T) {
 	}
 	call[api.Access](b, "POST /profiles/"+one.ID+"/replace", nil)
 	call[api.Access](b, "DELETE /profiles/"+one.ID, nil)
-	b.refused(http.StatusUnprocessableEntity, "code-wrong", "POST /servers/"+id+"/remove", api.RemoveServer{Code: "000000"})
-	call[api.None](b, "POST /servers/"+id+"/remove", api.RemoveServer{Code: b.code()})
+	b.refused(http.StatusUnprocessableEntity, "password-wrong", "POST /servers/"+id+"/remove", api.RemoveServer{Code: "000000"})
+	call[api.None](b, "POST /servers/"+id+"/remove", api.RemoveServer{Code: password})
 	for range 500 {
 		if state = call[api.State](b, "GET /state", nil); len(state.Servers) == 0 {
 			break
@@ -321,7 +332,7 @@ func TestPlanThatIsDoneAlready(t *testing.T) {
 
 	old := b.server(first).Look.At
 	b.at(b.now.Add(time.Hour))
-	call[api.None](b, "POST /servers/"+second+"/remove", api.RemoveServer{Code: b.code()})
+	call[api.None](b, "POST /servers/"+second+"/remove", api.RemoveServer{Code: password})
 	for range 500 {
 		if len(call[api.State](b, "GET /state", nil).Servers) == 1 && b.server(first).Look.At != old {
 			break
@@ -404,20 +415,30 @@ func TestOwner(t *testing.T) {
 	}
 	call[api.Session](b, "POST /setup/password", api.SetPassword{Code: strings.ToLower(first), Password: password})
 	b.refused(http.StatusConflict, "owner-exists", "POST /setup/password", api.SetPassword{Code: first, Password: password})
-	b.refused(http.StatusUnauthorized, "login-needed", "GET /state", nil) // half a login is not a login
-	b.readSecret()
+	whole := b.cookie
 
-	// The page was closed before the app was connected: the password alone leads back to it.
+	// The password is enough until the owner turns codes on.
 	b.cookie = nil
-	if s := call[api.Session](b, "POST /login", api.Login{Password: password}); s.Stage != "app" {
+	b.refused(http.StatusUnauthorized, "login-needed", "GET /state", nil)
+	b.refused(http.StatusUnprocessableEntity, "password-wrong", "POST /login", api.Login{Password: "wrong"})
+	if s := call[api.Session](b, "POST /login", api.Login{Password: password}); s.Stage != "in" {
 		t.Fatal(s)
 	}
-	half := b.cookie
-	call[api.Session](b, "POST /setup/app", api.Code{Code: b.code()})
-	b.refused(http.StatusConflict, "app-connected", "GET /setup/app", nil)
-	whole := b.cookie
-	b.cookie = half
-	b.refused(http.StatusUnauthorized, "login-needed", "GET /state", nil)
+	b.turnCodesOn()
+	b.refused(http.StatusConflict, "app-connected", "GET /settings/app", nil)
+	b.refused(http.StatusUnprocessableEntity, "code-wrong", "POST /settings/app/off", api.Code{Code: password})
+	call[api.Session](b, "POST /settings/spare-codes", api.Code{Code: b.code()})
+	old := b.secret
+	if s := call[api.Session](b, "POST /settings/app/off", api.Code{Code: b.code()}); s.NeedsCode || s.Proof != "password" {
+		t.Fatal(s)
+	}
+	if s := call[api.Settings](b, "GET /settings", nil); s.SpareCodes != 0 {
+		t.Fatal("spare codes without codes", s.SpareCodes)
+	}
+	b.turnCodesOn()
+	if string(old) == string(b.secret) {
+		t.Error("the app from before fits again")
+	}
 
 	b.cookie = nil
 	b.refused(http.StatusUnprocessableEntity, "login-wrong", "POST /login", api.Login{Password: password})
@@ -427,7 +448,7 @@ func TestOwner(t *testing.T) {
 	spare := call[api.SpareCodes](b, "POST /settings/spare-codes", api.Code{Code: b.code()}).Codes
 	call[api.Session](b, "POST /login", api.Login{Password: password, Code: spare[0]})
 	b.refused(http.StatusUnprocessableEntity, "login-wrong", "POST /login", api.Login{Password: password, Code: spare[0]})
-	if s := call[api.Settings](b, "GET /settings", nil); s.SpareCodes != len(spare)-1 || len(s.Sessions) != 3 {
+	if s := call[api.Settings](b, "GET /settings", nil); s.SpareCodes != len(spare)-1 || len(s.Sessions) != 4 {
 		t.Fatalf("%+v", s)
 	}
 	call[api.None](b, "POST /settings/password", api.NewPassword{Current: password, Password: "another " + password, Code: b.code()})
@@ -457,6 +478,45 @@ func TestOwner(t *testing.T) {
 	b.at(b.now.Add(time.Duration(pause+1) * time.Second))
 	call[api.Session](b, "POST /login", api.Login{Password: "another " + password, Code: b.code()})
 	b.at(b.now.Add(31 * 24 * time.Hour))
+	b.refused(http.StatusUnauthorized, "login-needed", "GET /state", nil)
+}
+
+func TestProxy(t *testing.T) {
+	b := open(t)
+	b.proxy = "a secret of the proxy and of the panel"
+	b.start()
+	// Without the secret it is a panel like any other, also with a wrong one.
+	b.refused(http.StatusUnauthorized, "login-needed", "GET /state", nil)
+	b.shown = "a guess"
+	b.refused(http.StatusUnauthorized, "login-needed", "GET /state", nil)
+
+	b.shown = b.proxy
+	if s := call[api.Session](b, "GET /session", nil); s.Stage != "in" || !s.ByProxy || s.Proof != "" {
+		t.Fatalf("%+v", s)
+	}
+	call[api.None](b, "POST /settings/language", api.Language{Language: "ru"})
+	if s := call[api.Session](b, "GET /session", nil); s.Language != "ru" {
+		t.Error("the language is lost without an owner", s)
+	}
+	id := b.addServer("192.0.2.10")
+	call[api.None](b, "POST /servers/"+id+"/remove", api.RemoveServer{Gone: true})
+	call[api.Secret](b, "POST /keys", api.NewKey{Name: "Bot", Level: "look"})
+	call[api.Settings](b, "GET /settings", nil)
+	b.refused(http.StatusConflict, "no-owner", "GET /settings/app", nil)
+	b.refused(http.StatusConflict, "no-owner", "POST /settings/password", api.NewPassword{Password: "long enough for it"})
+	b.origin = "https://evil.example"
+	b.refused(http.StatusForbidden, "origin-foreign", "POST /settings/log-out", api.SessionID{})
+	b.origin = ""
+
+	// An own login next to it works as before.
+	b.shown = ""
+	b.becomeOwner()
+	if s := call[api.Session](b, "GET /session", nil); s.ByProxy || s.Proof != "password" {
+		t.Fatalf("%+v", s)
+	}
+	b.proxy, b.shown = "", " "
+	b.start()
+	b.cookie = nil
 	b.refused(http.StatusUnauthorized, "login-needed", "GET /state", nil)
 }
 

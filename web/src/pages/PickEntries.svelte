@@ -5,7 +5,9 @@
 
 <script lang="ts">
   import Callout from "../parts/Callout.svelte";
+  import { unfold } from "../motion.ts";
   import Field from "../parts/Field.svelte";
+  import Mark from "../parts/Mark.svelte";
   import { t, words } from "../words.svelte.ts";
 
   let { list = $bindable(), isTried }: { list: Choice[]; isTried: boolean } = $props();
@@ -26,19 +28,21 @@
     {const error = $derived(choice.isOn ? errorOf(choice) : "")}
     <li class="pick">
       <input class="check" type="checkbox" {id} aria-describedby="{id}-note" bind:checked={choice.isOn} />
-      <div class="pick-text"><label class="pick-title" for={id}>{choice.title}</label><p class="muted small" id="{id}-note">{words.maybe(`protocols.${choice.protocol}`)}</p></div>
-      {#if choice.isOn}
-        <div class="pick-fields">
-          <Field label={t("entry.portOf", { network: choice.network.toUpperCase() })} {error}>
-            {#snippet children(field)}<input class="input port" inputmode="numeric" maxlength="5" {...field} bind:value={choice.port} />{/snippet}
-          </Field>
-          {#if choice.site !== undefined}
-            <Field label={words.maybe("fields.site.label")} hint={words.maybe("fields.site.hint")} error={isTried && !choice.site.trim() ? t("entry.noSite") : ""}>
-              {#snippet children(field)}<input class="input" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="www.example.com" {...field} bind:value={choice.site} />{/snippet}
+      <Mark protocol={choice.protocol} />
+      <div class="pick-text"><label class="pick-title" for={id}>{choice.title}</label><p class="muted small" id="{id}-note">{words.maybe(`protocols.${choice.protocol}`)}</p>
+        {#if choice.isOn}
+          <div transition:unfold><div class="pick-fields">
+            <Field label={t("entry.portOf", { network: choice.network.toUpperCase() })} {error}>
+              {#snippet children(field)}<input class="input port mono" inputmode="numeric" maxlength="5" {...field} bind:value={choice.port} />{/snippet}
             </Field>
-          {/if}
-        </div>
-      {/if}
+            {#if choice.site !== undefined}
+              <Field label={words.maybe("fields.site.label")} info={words.maybe("fields.site.info")} error={isTried && !choice.site.trim() ? t("entry.noSite") : ""}>
+                {#snippet children(field)}<input class="input mono" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="www.example.com" {...field} bind:value={choice.site} />{/snippet}
+              </Field>
+            {/if}
+          </div></div>
+        {/if}
+      </div>
     </li>
   {/each}
 </ul>

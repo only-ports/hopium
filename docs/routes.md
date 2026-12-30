@@ -15,7 +15,7 @@ routes:
     rest: {leave: last}
 ```
 
-Phones connect to Warsaw. Traffic goes on to Paris and comes out there. When Paris is silent, Oslo takes over.
+Clients connect to Warsaw. Traffic goes on to Paris and comes out there. When Paris is silent, Oslo takes over.
 
 ## Places and spares
 

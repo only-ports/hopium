@@ -6,10 +6,12 @@
   import Callout from "../parts/Callout.svelte";
   import Confirm from "../parts/Confirm.svelte";
   import Icon from "../parts/Icon.svelte";
+  import Mark from "../parts/Mark.svelte";
   import Page from "../parts/Page.svelte";
   import Problems from "../parts/Problems.svelte";
   import Rename from "../parts/Rename.svelte";
   import Section from "../parts/Section.svelte";
+  import Status from "../parts/Status.svelte";
   import { router } from "../router.svelte.ts";
   import { Task } from "../task.svelte.ts";
   import { toasts } from "../toasts.svelte.ts";
@@ -54,28 +56,30 @@
   }
 </script>
 
-{#snippet actions()}
-  <button class="button secondary" type="button" onclick={() => save({ off: !route.off })}>{t(route.off ? "turnOn" : "turnOff")}</button>
-  <button class="button secondary" type="button" onclick={() => (isRenaming = true)}><Icon name="edit" />{t("rename")}</button>
-{/snippet}
+{#snippet status()}{#if route.off}<Status health={{ level: "off", text: "isOff" }} />{/if}{/snippet}
 
-<Page title={route.name} back={{ label: t("routes.title"), href: "/routes" }} {actions}>
+<Page
+  title={route.name}
+  back={{ label: t("routes.title"), href: "/routes" }}
+  {status}
+  onrename={() => (isRenaming = true)}
+  more={[
+    { label: t(route.off ? "turnOn" : "turnOff"), icon: "power", run: () => void save({ off: !route.off }) },
+    { label: t("delete"), icon: "trash", isDanger: true, run: () => (isRemoving = true) },
+  ]}
+>
   <Problems list={task.problems} />
   {#if route.off}<Callout level="warning">{t("routes.offAbout")}</Callout>{/if}
-  <Section title={t("chain.title")}>
-    <Chain {route} {found} onchange={place} />
-    {#if route.places.some((p) => p.length > 1)}<p class="muted small after">{t("chain.about")}</p>{/if}
-  </Section>
+  <Section title={t("chain.title")} icon="route" info={route.places.some((p) => p.length > 1) ? t("chain.about") : undefined}><Chain {route} {found} onchange={place} /></Section>
   <Where {route} bind:found />
   <Rules rules={route.rules} {route} {found} onchange={(rules) => save({ rules })} onrest={(rest) => save({ rest })} />
-  <Section title={t("routes.has")} isFlush>
+  <Section title={t("routes.has")} icon="people" count={groups.length + people.length} isFlush>
     <ul class="rows">
-      {#each groups as g (g.id)}<li><a class="row" href="/access/groups/{g.id}"><span class="row-main row-title">{g.name}</span><span class="muted small">{t("groups.people", { count: fleet.profiles.filter((p) => p.group === g.id && !p.ownRoutes).length })}</span><Icon name="right" /></a></li>{/each}
-      {#each people as p (p.id)}<li><a class="row" href="/access/{p.id}"><span class="row-main row-title">{p.name}</span><span class="muted small">{t("routes.own")}</span><Icon name="right" /></a></li>{/each}
+      {#each groups as g (g.id)}<li><a class="row" href="/access/groups/{g.id}"><Mark icon="people" /><span class="row-main row-title">{g.name}</span><span class="muted small">{t("groups.people", { count: fleet.profiles.filter((p) => p.group === g.id && !p.ownRoutes).length })}</span><Icon name="right" /></a></li>{/each}
+      {#each people as p (p.id)}<li><a class="row" href="/access/{p.id}"><Mark icon="user" /><span class="row-main row-title">{p.name}</span><span class="muted small">{t("routes.own")}</span><Icon name="right" /></a></li>{/each}
       {#if !groups.length && !people.length}<li class="row muted">{t("routes.nobody")}</li>{/if}
     </ul>
   </Section>
-  <div class="actions"><button class="button danger" type="button" onclick={() => (isRemoving = true)}>{t("delete")}</button></div>
 </Page>
 
 <Rename bind:open={isRenaming} name={route.name} save={(name) => call("PATCH /routes/{id}", { id, body: { name } })} />

@@ -2,6 +2,7 @@ package panel
 
 import (
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"io/fs"
@@ -70,32 +71,48 @@ func (p *Panel) session(r *http.Request) (*store.Session, error) {
 	return s, err
 }
 
-func (p *Panel) about(s *store.Session) (api.Session, error) {
+// ProxyHeader is where a proxy proves that it is the one that checks the login.
+const ProxyHeader = "Hopium-Proxy-Secret"
+
+// fromProxy tells whether a request has come through the proxy that lets only the owner through.
+func (p *Panel) fromProxy(r *http.Request) bool {
+	a, b := sha256.Sum256([]byte(p.Proxy)), sha256.Sum256([]byte(r.Header.Get(ProxyHeader)))
+	return p.Proxy != "" && subtle.ConstantTimeCompare(a[:], b[:]) == 1
+}
+
+func (p *Panel) about(r *request) (api.Session, error) {
 	o, err := p.store.Owner()
-	out := api.Session{Stage: "login", Clock: p.Now().Unix(), Demo: p.Demo, Version: p.Version, Commands: p.Commands}
+	out := api.Session{Stage: "login", ByProxy: r.isFromProxy, Clock: p.Now().Unix(), Demo: p.Demo, Version: p.Version, Commands: p.Commands}
+	if err != nil {
+		return out, err
+	}
 	switch {
-	case err != nil:
+	case r.isFromProxy:
+		out.Stage = "in"
 	case o == nil:
 		out.Stage = "new"
+		return out, nil
 	default:
 		out.NeedsCode = o.Confirmed
-		if s != nil {
-			out.Language = o.Language
-			out.Stage = map[bool]string{true: "in", false: "app"}[s.Whole]
+		if r.session == nil {
+			return out, nil
 		}
+		out.Stage, out.Proof = "in", map[bool]string{true: "code", false: "password"}[o.Confirmed]
 	}
+	out.Language, err = p.store.Language()
 	return out, err
 }
 
 // begin starts a login in this browser.
-func (p *Panel) begin(r *request, whole bool) (api.Session, error) {
+func (p *Panel) begin(r *request) (api.Session, error) {
 	token, hash := login.NewToken()
-	if err := p.store.AddSession(hash, store.Session{Whole: whole, Device: device(r.UserAgent()), Created: p.Now()}); err != nil {
+	if err := p.store.AddSession(hash, store.Session{Device: device(r.UserAgent()), Created: p.Now()}); err != nil {
 		return api.Session{}, err
 	}
 	// Without Secure: Safari takes such cookies at localhost only since version 27.
 	http.SetCookie(r.w, &http.Cookie{Name: p.cookie, Value: token, Path: "/", MaxAge: int((400 * 24 * time.Hour).Seconds()), HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	return p.about(&store.Session{Whole: whole})
+	r.session = &store.Session{}
+	return p.about(r)
 }
 
 // device names a browser for the list of logins.
@@ -180,11 +197,20 @@ func (p *Panel) setPassword(r *request, in api.SetPassword) (api.Session, error)
 	}
 	_ = os.Remove(filepath.Join(p.Dir, "secrets", firstCode)) // useless from now on, there is an owner
 	p.note("owner-made")
-	return p.begin(r, false)
+	return p.begin(r)
+}
+
+// person returns the owner for settings of the login. Behind a proxy there may be none.
+func (p *Panel) person() (*store.Owner, error) {
+	o, err := p.store.Owner()
+	if err == nil && o == nil {
+		err = refuse(http.StatusConflict, "no-owner")
+	}
+	return o, err
 }
 
 func (p *Panel) appSetup(*request, api.None) (api.AppSetup, error) {
-	o, err := p.store.Owner()
+	o, err := p.person()
 	if err != nil {
 		return api.AppSetup{}, err
 	}
@@ -219,8 +245,9 @@ func picture(text string) (*api.QR, error) {
 	return &api.QR{Size: c.Size, Path: b.String()}, nil
 }
 
+// confirmApp turns codes on: from now on the login needs them.
 func (p *Panel) confirmApp(r *request, in api.Code) (api.Session, error) {
-	o, err := p.store.Owner()
+	o, err := p.person()
 	if err != nil {
 		return api.Session{}, err
 	}
@@ -233,37 +260,48 @@ func (p *Panel) confirmApp(r *request, in api.Code) (api.Session, error) {
 	if err := p.try("code-wrong", func() (bool, error) { return p.codeFits(o, in.Code) }); err != nil {
 		return api.Session{}, err
 	}
-	if err := p.store.EndSession(r.session.ID); err != nil {
-		return api.Session{}, err
-	}
 	p.note("app-connected")
-	return p.begin(r, true)
+	return p.about(r)
 }
 
-func (p *Panel) logIn(r *request, in api.Login) (api.Session, error) {
-	o, err := p.store.Owner()
-	if err != nil {
-		return api.Session{}, err
-	}
-	if o == nil {
-		return api.Session{}, refuse(http.StatusConflict, "no-owner")
-	}
-	err = p.try("login-wrong", func() (bool, error) {
-		if !login.Fits(o.Password, in.Password) {
-			return false, nil
-		}
-		if !o.Confirmed { // it leads only to the page with the app
-			return true, nil
-		}
-		return p.codeFits(o, in.Code)
-	})
+func (p *Panel) dropCodes(r *request, in api.Code) (api.Session, error) {
+	o, err := p.person()
 	if err != nil {
 		return api.Session{}, err
 	}
 	if o.Confirmed {
-		p.event("login", "device", device(r.UserAgent()))
+		if err := p.again(r, in.Code); err != nil {
+			return api.Session{}, err
+		}
+		if err := p.store.DropCodes(login.NewSecret()); err != nil {
+			return api.Session{}, err
+		}
+		p.event("codes-off")
 	}
-	return p.begin(r, o.Confirmed)
+	return p.about(r)
+}
+
+func (p *Panel) logIn(r *request, in api.Login) (api.Session, error) {
+	o, err := p.person()
+	if err != nil {
+		return api.Session{}, err
+	}
+	if err := p.fits(o, in.Password, in.Code); err != nil {
+		return api.Session{}, err
+	}
+	p.event("login", "device", device(r.UserAgent()))
+	return p.begin(r)
+}
+
+// fits checks the password, and a code when the owner wants codes.
+func (p *Panel) fits(o *store.Owner, password, code string) error {
+	return p.try(map[bool]string{true: "login-wrong", false: "password-wrong"}[o.Confirmed], func() (bool, error) {
+		isRight := login.Fits(o.Password, password)
+		if !isRight || !o.Confirmed {
+			return isRight, nil
+		}
+		return p.codeFits(o, code)
+	})
 }
 
 func (p *Panel) logOut(r *request, _ api.None) (api.None, error) {
@@ -271,13 +309,20 @@ func (p *Panel) logOut(r *request, _ api.None) (api.None, error) {
 	return api.None{}, p.store.EndSession(r.session.ID)
 }
 
-// again asks for a code before something that can not be put back.
-func (p *Panel) again(code string) error {
-	o, err := p.store.Owner()
+// again asks for a proof before something that can not be put back: a code, or the password when there are no codes.
+// Whoever has come through the proxy has shown there who they are.
+func (p *Panel) again(r *request, proof string) error {
+	if r.isFromProxy {
+		return nil
+	}
+	o, err := p.person()
 	if err != nil {
 		return err
 	}
-	return p.try("code-wrong", func() (bool, error) { return p.codeFits(o, code) })
+	if !o.Confirmed {
+		return p.fits(o, proof, "")
+	}
+	return p.try("code-wrong", func() (bool, error) { return p.codeFits(o, proof) })
 }
 
 func (p *Panel) settings(r *request, _ api.None) (api.Settings, error) {
@@ -306,25 +351,19 @@ func (p *Panel) newPassword(r *request, in api.NewPassword) (api.None, error) {
 	if !login.LongEnough(in.Password) {
 		return api.None{}, refuse(http.StatusUnprocessableEntity, "password-short", "least", login.LeastPassword)
 	}
-	o, err := p.store.Owner()
+	o, err := p.person()
 	if err != nil {
 		return api.None{}, err
 	}
-	err = p.try("login-wrong", func() (bool, error) {
-		if !login.Fits(o.Password, in.Current) {
-			return false, nil
-		}
-		return p.codeFits(o, in.Code)
-	})
-	if err != nil {
+	if err := p.fits(o, in.Current, in.Code); err != nil {
 		return api.None{}, err
 	}
 	p.note("password-changed")
 	return api.None{}, p.store.SetPassword(login.Hash(in.Password), r.session.ID)
 }
 
-func (p *Panel) spareCodes(_ *request, in api.Code) (api.SpareCodes, error) {
-	if err := p.again(in.Code); err != nil {
+func (p *Panel) spareCodes(r *request, in api.Code) (api.SpareCodes, error) {
+	if err := p.again(r, in.Code); err != nil {
 		return api.SpareCodes{}, err
 	}
 	codes, hashes := login.NewSpareCodes()

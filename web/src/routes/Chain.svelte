@@ -1,9 +1,10 @@
-<!-- The way of the traffic: phones, places with their servers, the internet. -->
+<!-- The way of the traffic: clients, places with their servers, the internet. -->
 <script lang="ts">
   import type { Found, Route } from "../api.ts";
   import { fleet, healthOf } from "../fleet.svelte.ts";
   import Dialog from "../parts/Dialog.svelte";
   import Icon from "../parts/Icon.svelte";
+  import Mark from "../parts/Mark.svelte";
   import Menu, { type MenuItem } from "../parts/Menu.svelte";
   import Status from "../parts/Status.svelte";
   import { t } from "../words.svelte.ts";
@@ -17,7 +18,7 @@
   let width = $state(0);
   let spot = $state<Spot>();
   const places = $derived(route.places);
-  const isWide = $derived(width === 0 || width >= 180 + places.length * 230);
+  const isWide = $derived(width === 0 || width >= 230 + places.length * 230);
   const free = $derived(fleet.servers.filter((s) => !places.flat().includes(s.id)));
   const isLit = (server: string) => !!found && !found.block && (found.from === server || found.next.some((p) => p.includes(server)));
 
@@ -34,7 +35,7 @@
       !isMain && { label: t("chain.main"), icon: "check", run: () => onchange(makeMain(places, server)) },
       k > 1 && { label: t("chain.up"), icon: "up", run: () => onchange(moveSpare(places, server, -1)) },
       !isMain && k < places[at].length - 1 && { label: t("chain.down"), icon: "down", run: () => onchange(moveSpare(places, server, 1)) },
-      isMain && at > 0 && { label: t("chain.sooner"), icon: "phone", run: () => onchange(movePlace(places, at, -1)) },
+      isMain && at > 0 && { label: t("chain.sooner"), icon: "devices", run: () => onchange(movePlace(places, at, -1)) },
       isMain && at < places.length - 1 && { label: t("chain.later"), icon: "globe", run: () => onchange(movePlace(places, at, 1)) },
       !isMain && { label: t("chain.apart"), icon: "split", run: () => onchange(setApart(places, server)) },
       ...places.map((p, i) => i !== at && { label: t("chain.spareFor", { name: nameOf(p[0]) }), icon: "layers" as const, run: () => onchange(makeSpare(places, server, p[0])) }),
@@ -49,7 +50,7 @@
 {/snippet}
 
 <div class={["chain", { tall: !isWide, traced: found }]} bind:clientWidth={width}>
-  <div class="chain-end"><Icon name="phone" size={18} />{t("chain.phones")}</div>
+  <div class="chain-end"><Mark icon="devices" />{t("chain.phones")}</div>
   {#each places as place, i (place[0])}
     {@render gap(i)}
     <div class="place">
@@ -59,14 +60,14 @@
           <div class="stop-text"><a class="stop-name" href="/servers/{id}">{server?.name ?? id}</a>
             {#if k && server && healthOf(server).level === "good"}<span class="row-note">{t("chain.isSpare")}</span>{:else if server}<Status health={healthOf(server, fleet.looking[id])} />{/if}
           </div>
-          <Menu label={t("more", { name: server?.name ?? id })} items={itemsOf(i, k)} />
+          <Menu name={server?.name ?? id} items={itemsOf(i, k)} />
         </div>
       {/each}
       <button class="place-add" type="button" onclick={() => (spot = { place: i })}><Icon name="plus" size={14} />{t("chain.spare")}</button>
     </div>
   {/each}
   {@render gap(places.length)}
-  <div class="chain-end"><Icon name="globe" size={18} />{t("chain.internet")}</div>
+  <div class="chain-end"><Mark icon="globe" />{t("chain.internet")}</div>
 </div>
 
 <Dialog bind:open={() => !!spot, () => (spot = undefined)} title={spot && "place" in spot ? t("chain.spareFor", { name: nameOf(places[spot.place][0]) }) : t("chain.insert")}>

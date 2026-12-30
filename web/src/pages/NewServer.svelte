@@ -1,4 +1,4 @@
-<!-- Three steps: where the server is, whether it is the right one, how to get into it. Then it is set up at once: there is nobody on it to disconnect. -->
+<!-- Three steps: the connection, the fingerprint, the protocols. Then it is set up at once: there is nobody on it to disconnect. -->
 <script lang="ts">
   import type { NewServer, Offer, Problem } from "../api.ts";
   import { call, Refusal } from "../call.ts";
@@ -7,6 +7,7 @@
   import CopyLine from "../parts/CopyLine.svelte";
   import Field from "../parts/Field.svelte";
   import Icon from "../parts/Icon.svelte";
+  import Info from "../parts/Info.svelte";
   import Page from "../parts/Page.svelte";
   import Problems from "../parts/Problems.svelte";
   import Submit from "../parts/Submit.svelte";
@@ -131,9 +132,9 @@
   <p class="waiting" role="status"><Icon name="loader" />{text}</p>
 {/snippet}
 
-<Page title={t("servers.add")} back={{ label: t("servers.title"), href: "/servers" }} isNarrow>
+<Page title={t("servers.new")} back={{ label: t("servers.title"), href: "/servers" }} isNarrow>
   <ol class="steps">
-    <Step number={1} now={step} title={t("new.where")} summary="{name}, {address}" onedit={() => back(1)}>
+    <Step number={1} now={step} title={t("new.connection")} summary={[name, address]} onedit={() => back(1)}>
       <form
         class="form"
         bind:this={form}
@@ -143,30 +144,29 @@
           begin();
         }}
       >
-        <Field label={t("server.name")} hint={t("new.nameHint")} error={shown.name}>
-          {#snippet children(field)}<input class="input" autocomplete="off" maxlength="60" {...field} bind:value={name} />{/snippet}
+        <Field label={t("name")} error={shown.name}>
+          {#snippet children(field)}<input class="input" autocomplete="off" maxlength="60" placeholder={t("new.nameExample")} {...field} bind:value={name} />{/snippet}
         </Field>
         <div class="pair">
-          <Field label={t("server.address")} hint={t("new.addressHint")} error={shown.address}>
-            {#snippet children(field)}<input class="input" autocapitalize="off" autocomplete="off" spellcheck="false" {...field} bind:value={address} />{/snippet}
+          <Field label={t("server.address")} error={shown.address}>
+            {#snippet children(field)}<input class="input mono" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="203.0.113.10" {...field} bind:value={address} />{/snippet}
           </Field>
           <Field label={t("server.sshPort")} error={shown.port}>
-            {#snippet children(field)}<input class="input port" inputmode="numeric" maxlength="5" {...field} bind:value={port} />{/snippet}
+            {#snippet children(field)}<input class="input port mono" inputmode="numeric" maxlength="5" {...field} bind:value={port} />{/snippet}
           </Field>
         </div>
         <div class="stack">
-          <p>{t("new.run")}</p>
+          <span class="label-line"><span class="field-label">{t("new.run")}</span><Info text={t("new.runAbout")} /></span>
           <CopyLine value={fleet.state?.allow ?? ""} label={t("command")} isTall isMain={!trying} oncopy={begin} />
-          <p class="muted small">{t("new.runAbout")}</p>
         </div>
         <Problems list={trouble} level="warning" />
         {#if trying}{@render waiting(t("new.waiting", { address }))}{:else}<div class="actions"><button class="button secondary" type="submit">{t("new.haveRun")}</button></div>{/if}
       </form>
     </Step>
 
-    <Step number={2} now={step} title={t("new.compare")} summary={t("new.same")}>
+    <Step number={2} now={step} title={t("new.print")} summary={[t("new.same")]}>
       <div class="stack">
-        <p>{t("new.shows", { address })}</p>
+        <span class="label-line"><span class="field-label">{address}</span><Info text={t("new.printAbout")} /></span>
         <p class="print" dir="ltr">{key}</p>
       </div>
       {#if isWrong}
@@ -177,9 +177,8 @@
         </div>
       {:else}
         <div class="stack">
-          <p>{t("new.compareWith")}</p>
+          <span class="field-label">{t("new.compareWith")}</span>
           <CopyLine value={print} label={t("command")} />
-          <p class="muted small">{t("new.compareAbout")}</p>
         </div>
         <Problems list={trouble} level="warning" />
         {#if trying}{@render waiting(t("new.entering"))}
@@ -192,9 +191,8 @@
       {/if}
     </Step>
 
-    <Step number={3} now={step} title={t("new.entries")}>
+    <Step number={3} now={step} title={t("new.protocols")}>
       <form class="form" onsubmit={add} novalidate>
-        <p>{t("new.entriesAbout")}</p>
         {#if offer && !offer.tested}<Callout level="warning">{t("new.untested", { os: offer.os })}</Callout>{/if}
         <PickEntries bind:this={picks} bind:list={choices} isTried={isPickTried} />
         <Problems list={saving.problems} />

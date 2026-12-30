@@ -6,16 +6,18 @@
   import Dialog from "../parts/Dialog.svelte";
   import Field from "../parts/Field.svelte";
   import Icon from "../parts/Icon.svelte";
+  import Mark from "../parts/Mark.svelte";
   import Page from "../parts/Page.svelte";
   import Picks from "../parts/Picks.svelte";
   import Problems from "../parts/Problems.svelte";
   import Section from "../parts/Section.svelte";
   import Submit from "../parts/Submit.svelte";
+  import Way from "../parts/Way.svelte";
   import { router } from "../router.svelte.ts";
   import { Task } from "../task.svelte.ts";
   import { t } from "../words.svelte.ts";
   import FilterFields from "./FilterFields.svelte";
-  import { pathOf, routesWith } from "./target.ts";
+  import { routesWith } from "./target.ts";
 
   const task = new Task();
   const known = $derived(fleet.state!);
@@ -58,8 +60,9 @@
         <ul class="rows">
           {#each known.routes as route (route.id)}
             <li><a class="row" href="/routes/{route.id}">
-              <span class="row-main"><span class="row-title">{route.name}</span><span class="row-note">{pathOf(route)}</span></span>
-              {#if route.rules.length}<span class="tag">{t("rules.count", { count: route.rules.length })}</span>{/if}
+              <Mark icon="route" />
+              <span class="row-main"><span class="row-title">{route.name}</span><Way {route} /></span>
+              {#if route.rules.length}<span class="chip">{t("rules.count", { count: route.rules.length })}</span>{/if}
               {#if route.off}<span class="status off"><span class="dot"></span>{t("isOff")}</span>{/if}
               <Icon name="right" />
             </a></li>
@@ -68,22 +71,23 @@
       </div>
     {:else}<div class="empty"><h2 class="empty-title">{t("routes.none")}</h2><p class="muted">{t("routes.noneText")}</p></div>{/if}
 
-    <Section title={t("filters.title")} isFlush actions={addList}>
+    <Section title={t("filters.title")} icon="list" count={known.filters.length} isFlush actions={addList} note={t("filters.about")}>
       <ul class="rows">
         {#each known.filters as f (f.id)}
           {const used = $derived(routesWith((r) => r.filter === f.id).length + known.ruleSets.filter((s) => s.rules.some((r) => r.filter === f.id)).length)}
           <li><a class="row" href="/routes/lists/{f.id}">
-            <span class="row-main"><span class="row-title">{f.name}</span><span class="row-note">{f.lines.slice(0, 3).join(", ") || f.url || f.file}</span></span>
+            <Mark icon="list" />
+            <span class="row-main"><span class="row-title">{f.name}</span><span class="chips">{#each f.lines.slice(0, 3) as line (line)}<span class="chip mono">{line}</span>{:else}<span class="chip mono">{f.url || f.file}</span>{/each}{#if f.lines.length + f.long > 3}<span class="muted small">+{f.lines.length + f.long - 3}</span>{/if}</span></span>
             {#if !used}<span class="muted small">{t("filters.unused")}</span>{/if}
-            <span class="tag">{t("filters.count", { count: f.lines.length + f.long })}</span><Icon name="right" />
+            <Icon name="right" />
           </a></li>
         {:else}<li class="row muted">{t("filters.none")}</li>{/each}
       </ul>
     </Section>
-    <Section title={t("sets.title")} isFlush actions={addSet}>
+    <Section title={t("sets.title")} icon="layers" count={known.ruleSets.length} isFlush actions={addSet} note={t("sets.about")}>
       <ul class="rows">
         {#each known.ruleSets as s (s.id)}
-          <li><a class="row" href="/routes/sets/{s.id}"><span class="row-main row-title">{s.name}</span><span class="tag">{t("rules.count", { count: s.rules.length })}</span><Icon name="right" /></a></li>
+          <li><a class="row" href="/routes/sets/{s.id}"><Mark icon="layers" /><span class="row-main row-title">{s.name}</span><span class="chip">{t("rules.count", { count: s.rules.length })}</span><Icon name="right" /></a></li>
         {:else}<li class="row muted">{t("sets.none")}</li>{/each}
       </ul>
     </Section>
@@ -95,12 +99,12 @@
     {#if dialog === "list"}
       <FilterFields bind:name={form.name} bind:lines={form.lines} {isTried} />
     {:else}
-      <Field label={t("name")} hint={dialog === "route" ? t("routes.nameHint") : ""} error={isTried && !form.name.trim() ? t("noName") : ""}>
+      <Field label={t("name")} info={dialog === "route" ? t("routes.nameHint") : undefined} error={isTried && !form.name.trim() ? t("noName") : ""}>
         {#snippet children(field)}<input class="input" maxlength="60" autocomplete="off" data-first {...field} bind:value={form.name} />{/snippet}
       </Field>
     {/if}
     {#if dialog === "route"}
-      <Field label={t("routes.start")} hint={t("routes.startHint")}>
+      <Field label={t("routes.start")} info={t("routes.startHint")}>
         {#snippet children(field)}<select class="input select" {...field} bind:value={form.server}>{#each fleet.servers as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>{/snippet}
       </Field>
       {#if groups.length}<Picks label={t("routes.groups")} options={groups} bind:chosen={form.groups} />{/if}

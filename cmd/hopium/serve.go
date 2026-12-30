@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"golang.org/x/term"
-	"rsc.io/qr"
 
 	"github.com/only-ports/hopium/internal/api"
 	"github.com/only-ports/hopium/internal/app"
@@ -78,6 +77,8 @@ func word(s string) string {
 	return s
 }
 
+const leastProxySecret = 32
+
 func (t terminal) serve(ctx context.Context, isDemo bool) error {
 	pages := web.Pages()
 	if pages == nil {
@@ -96,6 +97,9 @@ func (t terminal) serve(ctx context.Context, isDemo bool) error {
 		t.dir, o.Dir = dir, dir
 		o.Prober = demo.Prober{}
 		o.Adjust = func() func(*app.App) { return demo.New(time.Second).Use }()
+	}
+	if o.Proxy = os.Getenv("HOPIUM_PROXY_SECRET"); o.Proxy != "" && len(o.Proxy) < leastProxySecret {
+		return problem.New("proxy-secret-short", "least", leastProxySecret)
 	}
 	o.Commands = api.Commands{Code: t.command("code", false), ResetCode: t.command("reset-code", true), ResetPassword: t.command("reset-password", true)}
 	// The port comes first: a panel that is running already must not be disturbed.
@@ -117,6 +121,9 @@ func (t terminal) serve(ctx context.Context, isDemo bool) error {
 	code, err := p.FirstCode()
 	if err != nil {
 		return errors.Join(err, p.Close())
+	}
+	if o.Proxy != "" {
+		fmt.Println("Whoever comes through the proxy with HOPIUM_PROXY_SECRET is the owner, the panel asks them for nothing.")
 	}
 	t.greet(code, isDemo)
 	s := &http.Server{Handler: p, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute, ErrorLog: o.Log}
@@ -261,36 +268,22 @@ func (t terminal) resetPassword(in *bufio.Reader) error {
 	return nil
 }
 
-// resetCode connects a new app with codes. The old one works until a code of the new one has fitted.
-func (t terminal) resetCode(in *bufio.Reader) error {
-	s, _, err := t.owner()
+// resetCode turns codes off, so that the password is enough to come in and to connect another app.
+func (t terminal) resetCode() error {
+	s, o, err := t.owner()
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	key := login.NewSecret()
-	c, err := qr.Encode(login.SecretLink(key), qr.L)
-	if err != nil {
+	if !o.Confirmed {
+		fmt.Println("Codes are off already, the password is enough.")
+		return nil
+	}
+	if err := errors.Join(s.DropCodes(login.NewSecret()), s.EndOtherSessions(0), s.Note(time.Now(), "app-reset", nil)); err != nil {
 		return err
 	}
-	fmt.Print(app.Drawing(c))
-	fmt.Println("Scan it with an app with codes, or type this key there: " + login.SecretText(key))
-	for {
-		fmt.Print("Code from the app: ")
-		line, err := in.ReadString('\n')
-		if err != nil {
-			fmt.Println()
-			return errors.New("nothing was changed, the old app still works")
-		}
-		if step, ok := login.Step(key, strings.TrimSpace(line), time.Now()); ok {
-			if err := errors.Join(s.SetSecret(key, step), s.Note(time.Now(), "app-reset", nil)); err != nil {
-				return err
-			}
-			fmt.Println("Done. Everybody is logged out, the old app does not work any more.")
-			return nil
-		}
-		fmt.Println("It does not fit. Codes depend on the time, check the clocks of the phone and of this machine.")
-	}
+	fmt.Println("Done. Codes are off and everybody is logged out, log in with the password. To use another app, turn codes on in the settings.")
+	return nil
 }
 
 // newSecret asks for a new password twice.

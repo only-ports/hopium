@@ -17,6 +17,7 @@ import (
 
 	"github.com/only-ports/hopium/internal/api"
 	"github.com/only-ports/hopium/internal/panel"
+	"github.com/only-ports/hopium/web"
 )
 
 func to[T any](x T) *T { return &x }
@@ -125,7 +126,7 @@ func TestRoutes(t *testing.T) {
 
 	// A server that goes leaves no hole behind.
 	call[api.None](b, "POST /versions/back", api.ID{})
-	call[api.None](b, "POST /servers/"+second+"/remove", api.RemoveServer{Code: b.code()})
+	call[api.None](b, "POST /servers/"+second+"/remove", api.RemoveServer{Code: password})
 	for range 500 {
 		if s = b.state(); len(s.Servers) == 1 {
 			break
@@ -216,7 +217,7 @@ func TestBackup(t *testing.T) {
 	id := call[api.Access](b, "POST /profiles", api.NewProfile{Name: "Anna", Group: group}).ID
 	link := call[[]api.Link](b, "GET /profiles/"+id+"/links", nil)[0].Text
 	b.refused(http.StatusUnprocessableEntity, "backup-no-password", "POST /settings/backup", nil)
-	call[api.None](b, "POST /settings/backup-password", api.BackupPassword{Password: "for the backups", Code: b.code()})
+	call[api.None](b, "POST /settings/backup-password", api.BackupPassword{Password: "for the backups", Code: password})
 	for day := range 20 { // two weeks and more
 		name := "hopium-" + b.now.AddDate(0, 0, -30+day).UTC().Format("20060102T150405Z") + ".tar.gz.age"
 		if err := os.WriteFile(filepath.Join(b.dir, "backups", name), nil, 0o600); err != nil {
@@ -230,12 +231,12 @@ func TestBackup(t *testing.T) {
 	if len(list) != 14 || list[0].At-list[1].At != 86400 {
 		t.Fatalf("%+v", list)
 	}
-	file := call[api.File](b, "POST /settings/take-backup", api.TakeBackup{Name: list[0].Name, Code: b.code()})
-	b.refused(http.StatusNotFound, "not-found", "POST /settings/take-backup", api.TakeBackup{Name: "../secrets/seed", Code: b.code()})
+	file := call[api.File](b, "POST /settings/take-backup", api.TakeBackup{Name: list[0].Name, Code: password})
+	b.refused(http.StatusNotFound, "not-found", "POST /settings/take-backup", api.TakeBackup{Name: "../secrets/seed", Code: password})
 
 	// Another machine.
 	fresh := open(t)
-	fresh.world, fresh.secret = b.world, b.secret
+	fresh.world = b.world
 	fresh.at(b.now)
 	in := api.Restore{Code: fresh.firstCode(), Password: "not that one", Data: file.Data}
 	fresh.refused(http.StatusUnprocessableEntity, "backup-password", "POST /setup/restore", in)
@@ -244,7 +245,7 @@ func TestBackup(t *testing.T) {
 	damaged.Data = file.Data[:len(file.Data)/2]
 	fresh.refused(http.StatusUnprocessableEntity, "backup-damaged", "POST /setup/restore", damaged)
 	call[api.None](fresh, "POST /setup/restore", in)
-	call[api.Session](fresh, "POST /login", api.Login{Password: password, Code: fresh.code()})
+	call[api.Session](fresh, "POST /login", api.Login{Password: password})
 	if got := call[[]api.Link](fresh, "GET /profiles/"+id+"/links", nil)[0].Text; got != link {
 		t.Error("the link is another one")
 	}
@@ -317,6 +318,10 @@ func TestNotices(t *testing.T) {
 	if both = next() + next(); strings.Count(both, "server-up") != 2 {
 		t.Error(both)
 	}
+	b.p.Say = web.Say
+	if said := b.p.InWords("ru", map[string]string{"name": "Anna", "protocol": "vless-xhttp", "limit": "50 GB"}); said["protocol"] != "VLESS XHTTP" || said["limit"] != web.Say("ru", "units.gb", map[string]string{"n": "50"}) || said["name"] != "Anna" {
+		t.Error(said)
+	}
 	call[api.None](b, "POST /settings/notices", api.Notices{Notices: []string{}})
 	if x := call[api.Settings](b, "GET /settings", nil); len(x.Notices) != 0 {
 		t.Error(x.Notices)
@@ -331,13 +336,13 @@ func TestKeys(t *testing.T) {
 	group := b.state().Groups[0]
 	other := call[api.ID](b, "POST /groups", api.GroupEdit{Name: to("Friends"), Routes: &group.Routes}).ID
 	anna := call[api.Access](b, "POST /profiles", api.NewProfile{Name: "Anna", Group: group.ID}).ID
-	b.refused(http.StatusUnprocessableEntity, "code-wrong", "POST /keys", api.NewKey{Name: "Bot", Level: "all", Code: "000000"})
+	b.refused(http.StatusUnprocessableEntity, "password-wrong", "POST /keys", api.NewKey{Name: "Bot", Level: "all", Code: "000000"})
 	make := func(level, group, until string) *browser {
-		key := call[api.Secret](b, "POST /keys", api.NewKey{Name: level, Level: level, Group: group, Until: until, Code: b.code()}).Secret
+		key := call[api.Secret](b, "POST /keys", api.NewKey{Name: level, Level: level, Group: group, Until: until, Code: password}).Secret
 		program := &browser{t: t, dir: b.dir, p: b.p, now: b.now, host: b.host, bearer: key}
 		return program
 	}
-	look, access, all, friends := make("look", "", ""), make("access", "", ""), make("all", "", b.now.Format(time.DateOnly)), make("access", other, "")
+	look, access, all, friends := make("look", "", ""), make("access", "", ""), make("all", "", b.now.UTC().Format(time.DateOnly)), make("access", other, "")
 
 	call[api.State](look, "GET /state", nil)
 	look.refused(http.StatusForbidden, "key-weak", "GET /profiles/"+anna+"/links", nil)

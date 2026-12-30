@@ -14,6 +14,9 @@ export function amount(bytes: number): string {
   return t(key, { n: words.number(n, n < 10 && size > 1e6 ? 1 : 0) });
 }
 
+/** "100 GB" of an event. */
+export const sayAmount = (text: string) => text.replace(/ (MB|GB|TB)$/, (_, unit: string) => t(`units.${unit.toLowerCase() as "mb" | "gb" | "tb"}`, { n: "" }).replace(/^ */, " "));
+
 /** "100 GB a month" from the file. */
 export type Limit = { amount: string; per: "none" | "month" | "once" };
 

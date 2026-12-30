@@ -30,7 +30,7 @@ Removing the server deletes everything from the table. BBR and the open ports st
 
 If the server has changed since the plan was made, nothing is done.
 
-## What phones learn by themselves
+## What clients learn by themselves
 
 The gate of a server knows the list of every profile: all its entries, also those on other servers. The
 [Placebo app](https://github.com/only-ports/placebo-app) asks for it through an open connection of Placebo or AmneziaWG, so
@@ -105,9 +105,9 @@ It needs no module of the kernel and no rules of a firewall: the gate takes the 
 connections to Xray, so the same rules hold for it as for the others.
 
 It goes over UDP, so it may stand on the same number of a port as an entry over TCP. Hopium can not check from your machine
-that UDP is open. When a phone does not connect, look into the control panel of the hoster first.
+that UDP is open. When a client does not connect, look into the control panel of the hoster first.
 
-Two phones with the same file push each other out, so a profile has a file for each of three phones. The files hold keys:
+Two clients with the same file push each other out, so a profile has a file for each of three clients. The files hold keys:
 hand them over like a password. After `replace-keys` or another port, `mtu` or `dns` they have to be handed out again.
 
 Connections end at the gate and start anew there. On a line that loses packets a big download may be slower than by Placebo or

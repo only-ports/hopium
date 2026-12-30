@@ -91,13 +91,13 @@ no-site: 'None of the usual sites fits this server. Choose one yourself: --site 
 group-needed: 'There are several groups, say which one: --group NAME.'
 until-wrong: '"{text}" is not a date like 2027-03-01.'
 server-needed: 'Without {node} the file makes no sense, change this first.'
-lists-wait: '{node}: phones will learn about this change later, the next time something is applied there.'
+lists-wait: '{node}: clients will learn about this change later, the next time something is applied there.'
 access-waits: 'On {node} nothing has changed, keys that worked still work there. "hopium apply" will bring the change later.'
 access-needs-restart: '{node}: other changes have to be applied first.'
 node-has-hopium: '{node}: another Hopium works on this server, for it the server is "{id}". Remove it there first.'
 plan-old: '{node}: something has changed since you have looked at the plan. Look at the new one.'
 bbr-missing: '{node}: this system has no BBR.'
-phone-unknown: 'There is no phone {phone}, the last one is {last}.'
+phone-unknown: 'There is no client {phone}, the last one is {last}.'
 
 # Details of a plan. They follow the name of what changes.
 plan-install: Xray {version} and the gate as services
@@ -106,7 +106,7 @@ plan-version: another version
 plan-service: another service file
 plan-stopped: 'it does not run, start it'
 plan-settings: of entries or routes
-plan-lists: phones learn about changes on the other servers
+plan-lists: clients learn about changes on the other servers
 plan-keys: of profiles
 plan-port: 'it was on port {port}, links change'
 plan-entry-keys: 'new keys, links change'
@@ -126,7 +126,7 @@ plan-not-spent: there is traffic again
 plan-name: it was called {name}
 
 # What only the owner can change on a server.
-advice-udp: Port {port}/udp can not be checked from here. If a phone does not connect, open it in the firewall of the server and in the control panel of the hoster.
+advice-udp: Port {port}/udp can not be checked from here. If a client does not connect, open it in the firewall of the server and in the control panel of the hoster.
 advice-http3: 'HTTP/3 does not get through on port {port}. Open {port}/udp in the control panel of the hoster. {protocol} works without it too, only slower where packets are lost.'
 advice-port: Port {port} does not answer from here. Open {port}/tcp in the firewall of the server and in the control panel of the hoster.
 advice-firewall: The firewall of the server, {firewall}, does not let {ports} through.
@@ -143,6 +143,8 @@ request-wrong: 'The page and the panel do not understand each other, {detail}. L
 went-wrong: 'Something went wrong: {detail}.'
 login-needed: Log in first.
 login-wrong: The password or the code does not fit.
+password-wrong: The password does not fit.
+proxy-secret-short: HOPIUM_PROXY_SECRET is too short, it needs at least {least} characters. Make one with "openssl rand -hex 32".
 too-many-tries: 'Too many tries, wait {seconds} seconds.'
 first-code-wrong: The code from the terminal does not fit.
 code-wrong: 'The code does not fit. Codes depend on the time, check the clock of the phone.'

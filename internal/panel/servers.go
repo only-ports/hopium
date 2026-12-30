@@ -313,7 +313,7 @@ func (p *Panel) apply(r *request, in api.Apply) (api.None, error) {
 }
 
 func (p *Panel) removeServer(r *request, in api.RemoveServer) (api.None, error) {
-	if err := p.again(in.Code); err != nil {
+	if err := p.again(r, in.Code); err != nil {
 		return api.None{}, err
 	}
 	id := r.PathValue("id")

@@ -1,6 +1,7 @@
 <!-- The sections and the page that is open. On a phone the sections are at the bottom. -->
 <script lang="ts">
   import { fleet } from "../fleet.svelte.ts";
+  import { kept } from "../kept.svelte.ts";
   import Group from "../access/Group.svelte";
   import ChangesBar from "../changes/ChangesBar.svelte";
   import History from "../changes/History.svelte";
@@ -43,7 +44,10 @@
   const has = (list: { id: string }[], one: string) => list.some((x) => x.id === one);
   const current = $derived(section === "phone" ? "access" : section);
 
+  const at = $derived(sections.findIndex((s) => s.path === current));
+
   void fleet.load();
+  kept.begin();
 
   // Work on a server is followed closely. Otherwise the page is made fresh when somebody comes back to it.
   $effect(() => {
@@ -63,16 +67,15 @@
 {/snippet}
 
 <div class="shell">
-  <div class="topbar"><Brand /><span class="topbar-buttons"><button class="button quiet icon-only" type="button" aria-label={t("search.title")} title="{t('search.title')} (Ctrl+K)" onclick={() => search?.open()}><Icon name="search" /></button><ThemeButton /></span></div>
-  <nav class="nav" aria-label={t("sections")}>{@render links()}</nav>
+  <div class="topbar"><Brand />{#if session.now?.demo}<span class="chip">{t("demo.inside")}</span>{/if}<span class="topbar-buttons"><button class="button quiet icon-only" type="button" aria-label={t("search.title")} title="{t('search.title')} (Ctrl+K)" onclick={() => search?.open()}><Icon name="search" /></button><ThemeButton /></span></div>
+  <nav class="nav" aria-label={t("sections")}>{#if at >= 0}<span class="nav-now" style:--at={at}></span>{/if}{@render links()}</nav>
   <main class="main">
-    {#if session.now?.demo}<p class="strip">{t("demo.inside")}</p>{/if}
     {#if fleet.isAway}<p class="strip danger" role="alert">{t("away.inside")}</p>{/if}
     {#if section === "settings"}
       {#if id === "journal"}<Journal />{:else if id === "history"}<History />{:else}<Settings />{/if}
     {:else if fleet.state?.problems.length}
+      <header class="page-header"><h1 class="page-title">{t("broken.title")}</h1></header>
       <div class="page-body">
-        <h1 class="page-title">{t("broken.title")}</h1>
         <p>{t("broken.about")}</p>
         <Problems list={fleet.state.problems} />
         <div class="actions"><button class="button primary" type="button" onclick={() => fleet.load()}><Icon name="refresh" />{t("retry")}</button></div>

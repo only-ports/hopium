@@ -3,11 +3,13 @@
   import type { Exit, Server } from "../api.ts";
   import { call } from "../call.ts";
   import { fleet } from "../fleet.svelte.ts";
+  import Actions from "../parts/Actions.svelte";
   import Callout from "../parts/Callout.svelte";
   import Confirm from "../parts/Confirm.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import Field from "../parts/Field.svelte";
   import Icon from "../parts/Icon.svelte";
+  import Mark from "../parts/Mark.svelte";
   import Problems from "../parts/Problems.svelte";
   import Section from "../parts/Section.svelte";
   import Submit from "../parts/Submit.svelte";
@@ -44,19 +46,23 @@
   }
 </script>
 
-{#snippet add()}<button class="button secondary" type="button" onclick={() => open()}><Icon name="plus" />{t("exits.add")}</button>{/snippet}
+{#snippet add()}<button class="button secondary" type="button" onclick={() => open()}><Icon name="plus" />{t("add")}</button>{/snippet}
 
-<Section title={t("exits.title")} isFlush actions={add}>
+<Section title={t("exits.title")} icon="exit" count={server.exits.length + 1} isFlush actions={add} note={t("exits.about")}>
   <ul class="rows">
+    <li class="row">
+      <Mark icon="globe" />
+      <span class="row-main"><span class="row-title">{t("exits.direct")}</span><span class="chips"><span class="chip mono">{server.address}</span></span></span>
+      <span class="chip">{t("exits.usual")}</span>
+      <span class="action-room"></span>
+    </li>
     {#each server.exits as x (x.id)}
       <li class="row">
-        <span class="row-main"><span class="row-title">{x.name}</span><span class="row-note">{t(`exits.${x.type}`)}, {x.address}</span></span>
-        <span class="actions">
-          <button class="button quiet icon-only" type="button" aria-label="{t('edit')}: {x.name}" title={t("edit")} onclick={() => open(x)}><Icon name="edit" /></button>
-          <button class="button quiet icon-only" type="button" aria-label="{t('delete')}: {x.name}" title={t("delete")} onclick={() => (gone = x)}><Icon name="trash" /></button>
-        </span>
+        <Mark icon={x.type === "address" ? "globe" : "link"} />
+        <span class="row-main"><span class="row-title">{x.name}</span><span class="chips"><span class="chip">{t(`exits.${x.type}`)}</span><span class="chip mono">{x.address}</span></span></span>
+        <Actions name={x.name} items={[{ label: t("edit"), icon: "edit", run: () => open(x) }, { label: t("delete"), icon: "trash", isDanger: true, run: () => (gone = x) }]} />
       </li>
-    {:else}<li class="row muted">{t("exits.about")}</li>{/each}
+    {/each}
   </ul>
 </Section>
 

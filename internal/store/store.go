@@ -142,7 +142,7 @@ func (s *Store) change(f func(tx *sql.Tx) error) error {
 type Owner struct {
 	Password  string // a hash of it
 	Secret    []byte // of the app with codes
-	Confirmed bool   // a code of the app has fitted once
+	Confirmed bool   // a code of the app has fitted once, since then codes are needed
 	Language  string
 }
 
@@ -184,19 +184,34 @@ func (s *Store) SetPassword(hash string, keep int64) error {
 	})
 }
 
-// SetSecret replaces the app with codes. It is called after a code of the new one has fitted, step is its time.
-func (s *Store) SetSecret(secret []byte, step int64) error {
+// DropCodes turns codes off. The secret is for the next app: the old one must not work again.
+func (s *Store) DropCodes(next []byte) error {
 	return s.change(func(tx *sql.Tx) error {
-		_, err1 := tx.Exec("UPDATE owner SET secret = ?, confirmed = 1, last_step = ?", secret, step)
-		_, err2 := tx.Exec("DELETE FROM sessions")
+		_, err1 := tx.Exec("UPDATE owner SET secret = ?, confirmed = 0, last_step = 0", next)
+		_, err2 := tx.Exec("DELETE FROM spare_codes")
 		return errors.Join(err1, err2)
 	})
+}
+
+const optionLanguage = "language"
+
+// Language returns the language of the owner. Behind a proxy that checks the login there may be no owner.
+func (s *Store) Language() (language string, err error) {
+	o, err := s.Owner()
+	if err != nil {
+		return "", err
+	}
+	if o != nil && o.Language != "" {
+		return o.Language, nil
+	}
+	err = s.Option(optionLanguage, &language)
+	return language, err
 }
 
 // SetLanguage writes down the language of the owner.
 func (s *Store) SetLanguage(language string) error {
 	_, err := s.db.Exec("UPDATE owner SET language = ?", language)
-	return err
+	return errors.Join(err, s.SetOption(optionLanguage, language))
 }
 
 // SetSpareCodes replaces the spare codes with new ones, given as hashes.
@@ -228,7 +243,6 @@ func (s *Store) SpareCodes() (n int, err error) {
 // Session is a login.
 type Session struct {
 	ID      int64
-	Whole   bool // both the password and a code have fitted
 	Device  string
 	Created time.Time
 	Seen    time.Time
@@ -237,13 +251,13 @@ type Session struct {
 // AddSession remembers a login by the hash of its token.
 func (s *Store) AddSession(token []byte, x Session) error {
 	_, err := s.db.Exec("INSERT INTO sessions (token, is_whole, device, created, seen) VALUES (?, ?, ?, ?, ?)",
-		token, x.Whole, x.Device, x.Created.Unix(), x.Created.Unix())
+		token, true, x.Device, x.Created.Unix(), x.Created.Unix())
 	return err
 }
 
 // Session finds a login that was used after a moment, or returns nil.
 func (s *Store) Session(token []byte, after time.Time) (*Session, error) {
-	list, err := s.sessions("WHERE token = ? AND seen > ?", token, after.Unix())
+	list, err := s.sessions("WHERE is_whole AND token = ? AND seen > ?", token, after.Unix())
 	if err != nil || len(list) == 0 {
 		return nil, err
 	}
@@ -258,10 +272,10 @@ func (s *Store) Sessions(after time.Time) ([]Session, error) {
 func (s *Store) sessions(where string, args ...any) ([]Session, error) {
 	return list(s, func(r *sql.Rows) (x Session, err error) {
 		var created, seen int64
-		err = r.Scan(&x.ID, &x.Whole, &x.Device, &created, &seen)
+		err = r.Scan(&x.ID, &x.Device, &created, &seen)
 		x.Created, x.Seen = time.Unix(created, 0), time.Unix(seen, 0)
 		return x, err
-	}, "SELECT id, is_whole, device, created, seen FROM sessions "+where, args...)
+	}, "SELECT id, device, created, seen FROM sessions "+where, args...)
 }
 
 func list[T any](s *Store, scan func(*sql.Rows) (T, error), query string, args ...any) ([]T, error) {

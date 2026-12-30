@@ -2,6 +2,7 @@
 <script lang="ts">
   import { fleet, healthOf } from "../fleet.svelte.ts";
   import Icon from "../parts/Icon.svelte";
+  import Mark from "../parts/Mark.svelte";
   import Status from "../parts/Status.svelte";
 
   fleet.lookAtAll();
@@ -11,8 +12,9 @@
   {#each fleet.servers as server (server.id)}
     <li>
       <a class="row" href="/servers/{server.id}">
-        <span class="row-main"><span class="row-title">{server.name}</span><span class="row-note">{server.address}</span></span>
-        <span class="row-tags">{#each server.entries as entry (entry.id)}<span class="tag">{fleet.protocol(entry.protocol)?.title ?? entry.protocol}</span>{/each}</span>
+        <Mark icon="nodes" />
+        <span class="row-main"><span class="row-title">{server.name}</span><span class="row-note mono">{server.address}</span></span>
+        <span class="marks">{#each server.entries as entry (entry.id)}<Mark protocol={entry.protocol} isSmall title={fleet.protocol(entry.protocol)?.title ?? entry.protocol} />{/each}</span>
         <Status health={healthOf(server, fleet.looking[server.id])} />
         <Icon name="right" />
       </a>

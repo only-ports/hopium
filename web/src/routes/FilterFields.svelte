@@ -29,10 +29,10 @@
 </script>
 
 <Field label={t("name")} error={isTried && !name.trim() ? t("noName") : ""}>{#snippet children(field)}<input class="input" maxlength="60" autocomplete="off" {...field} bind:value={name} />{/snippet}</Field>
-<Field label={t("filters.lines")} hint={t("filters.linesHint")} error={isTried && !lines.trim() ? t("rules.noFilter") : ""}>
+<Field label={t("filters.lines")} info={t("filters.linesHint")} error={isTried && !lines.trim() ? t("rules.noFilter") : ""}>
   {#snippet children(field)}<textarea class="input mono lines" rows="6" autocapitalize="off" autocomplete="off" spellcheck="false" {...field} bind:value={lines}></textarea>{/snippet}
 </Field>
-<Field label={t("filters.ready")} hint={t("filters.readyHint")}>
+<Field label={t("filters.ready")} info={t("filters.readyHint")}>
   {#snippet children(field)}
     <div class="with-button">
       <input class="input mono" list="{id}-ready" placeholder="geosite:youtube" autocapitalize="off" autocomplete="off" spellcheck="false" {...field} onfocus={load} bind:value={one} onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); take(one); } }} />

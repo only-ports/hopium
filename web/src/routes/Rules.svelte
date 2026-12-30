@@ -3,10 +3,12 @@
   import type { Found, Route, Rule, Target } from "../api.ts";
   import { call } from "../call.ts";
   import { fleet } from "../fleet.svelte.ts";
+  import Actions from "../parts/Actions.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import Field from "../parts/Field.svelte";
   import Icon from "../parts/Icon.svelte";
-  import Menu, { type MenuItem } from "../parts/Menu.svelte";
+  import Mark from "../parts/Mark.svelte";
+  import type { MenuItem } from "../parts/Menu.svelte";
   import Problems from "../parts/Problems.svelte";
   import Section from "../parts/Section.svelte";
   import Submit from "../parts/Submit.svelte";
@@ -49,12 +51,13 @@
   }
 
   function itemsOf(at: number): MenuItem[] {
-    const items: (MenuItem | false)[] = [
-      at > 0 && { label: t("chain.up"), icon: "up", run: () => move(at, -1) },
-      at < rules.length - 1 && { label: t("chain.down"), icon: "down", run: () => move(at, 1) },
-      { label: t("delete"), icon: "trash", isDanger: true, run: () => onchange(rules.filter((_, i) => i !== at)) },
+    const gone: MenuItem = { label: t("delete"), icon: "trash", isDanger: true, run: () => onchange(rules.filter((_, i) => i !== at)) };
+    if (rules.length < 2) return [gone];
+    return [
+      { label: t("chain.up"), icon: "up", isOff: at === 0, run: () => move(at, -1) },
+      { label: t("chain.down"), icon: "down", isOff: at === rules.length - 1, run: () => move(at, 1) },
+      gone,
     ];
-    return items.filter((i) => i !== false);
   }
 
   async function add(e: SubmitEvent) {
@@ -90,35 +93,36 @@
   </select>
 {/snippet}
 
-<Section title={t("rules.title")} isFlush {actions}>
+<Section title={t("rules.title")} icon="sliders" count={rules.length} info={t("rules.about")} note={route ? undefined : t("sets.about")} isFlush {actions}>
   <ul class="rows">
     {#each rules as rule, i (rule.set || rule.filter + i)}
       {const list = $derived(rule.set ? undefined : filterOf(rule.filter))}
       {const set = $derived(rule.set ? setOf(rule.set) : undefined)}
       <li class={["row rule", { lit: isHit(rule) }]}>
+        <span class="rule-number">{i + 1}</span>
+        <Mark icon={rule.set ? "layers" : rule.target.block ? "ban" : "list"} tone={!rule.set && rule.target.block ? "block-it" : ""} />
         <span class="row-main">
           <a class="row-title" href={rule.set ? `/routes/sets/${rule.set}` : `/routes/lists/${rule.filter}`}>{set?.name ?? list?.name}</a>
           {#if set}<span class="row-note">{t("rules.set")}, {t("rules.count", { count: set.rules.length })}</span>
           {:else if covered[i]}<span class="row-note warning"><Icon name="warning" size={14} />{t("rules.covered")}</span>
-          {:else if list}<span class="row-note">{list.lines.slice(0, 3).join(", ")}{list.lines.length > 3 ? "…" : ""}</span>{/if}
+          {:else if list}<span class="chips">{#each list.lines.slice(0, 3) as line (line)}<span class="chip mono">{line}</span>{/each}{#if list.lines.length > 3}<span class="muted small">+{list.lines.length - 3}</span>{/if}</span>{/if}
         </span>
         <span class="rule-where">{#if !rule.set}{@render where(rule.target, `${t("rules.where")}: ${list?.name}`, (v) => change(i, v))}{/if}</span>
-        <Menu label={t("more", { name: set?.name ?? list?.name ?? "" })} items={itemsOf(i)} />
+        <Actions name={set?.name ?? list?.name ?? ""} items={itemsOf(i)} most={3} />
       </li>
     {/each}
     {#if route && onrest}
       <li class={["row rule", { lit: found && !found.filter }]}>
+        <span class="rule-number"></span><Mark icon="globe" />
         <span class="row-main row-title">{rules.length ? t("rules.rest") : t("rules.all")}</span>
         <span class="rule-where">{@render where(route.rest, t("rules.rest"), (v) => onrest(targetOf(v)))}</span>
-        <span class="menu-room"></span>
+        {#if rules.length}<span class={["action-room", { wide: rules.length > 1 }]}></span>{/if}
       </li>
     {:else if !rules.length}
       <li class="row muted">{t("rules.empty")}</li>
     {/if}
   </ul>
 </Section>
-{#if rules.length > 1}<p class="muted small">{t("rules.about")}</p>{/if}
-
 <Dialog bind:open={() => dialog === "rule", () => (dialog = undefined)} title={t("rules.add")}>
   <form class="form" onsubmit={add} novalidate>
     <Field label={t("rules.filter")}>

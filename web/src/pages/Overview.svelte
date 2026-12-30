@@ -1,8 +1,8 @@
 <!-- What needs attention, then everything at a glance. -->
 <script lang="ts">
-  import type { Server, Traffic as Counted } from "../api.ts";
-  import { call } from "../call.ts";
+  import type { Server } from "../api.ts";
   import { fleet, healthOf, isBad, isBlocking, isWaiting } from "../fleet.svelte.ts";
+  import { kept } from "../kept.svelte.ts";
   import Network from "../overview/Network.svelte";
   import Traffic from "../overview/Traffic.svelte";
   import Icon from "../parts/Icon.svelte";
@@ -21,17 +21,17 @@
     if (p) return words.problem(p);
     if (look?.state === "empty") return t("server.empty");
     const bad = entries.filter(isBad);
-    if (bad.length) return t("blocked.about", { list: bad.map((e) => fleet.protocol(e.protocol)?.title).join(", ") });
+    if (bad.length) return `${t("blocked.title")}: ${bad.map((e) => fleet.protocol(e.protocol)?.title).join(", ")}`;
     return isWaiting(look) ? t("server.changes", { count: look!.plan!.changes.length }) : "";
   }
 
   let days = $state(30);
-  let traffic = $state.raw<Counted>();
+  const traffic = $derived(kept.traffic[days]);
   $effect(() => {
     const asked = days;
     void fleet.state;
-    // The last choice counts, whatever answer comes last. Without an answer the old numbers stay.
-    call("GET /traffic", { query: { days: String(asked) } }).then((now) => asked === days && (traffic = now), () => undefined);
+    // Without an answer the old numbers stay.
+    kept.readTraffic(asked).catch(() => undefined);
   });
 
   /** A copy that is too old is worth a line, but only for somebody who has set the copies up. */
@@ -47,7 +47,7 @@
   {:else}
     {#if isNobodyIn}<PhoneNotice />{/if}
     {#if ill.length || isBackupOld}
-      <Section title={t("overview.attention")} isFlush>
+      <Section title={t("overview.attention")} icon="warning" count={ill.length + Number(isBackupOld)} isFlush>
         <ul class="rows">
           {#each ill as server (server.id)}
             <li><a class="row" href="/servers/{server.id}"><span class="row-main"><span class="row-title">{server.name}</span><span class="row-note">{reasonOf(server)}</span></span><Icon name="right" /></a></li>
@@ -58,6 +58,6 @@
     {/if}
     {#if !isNobodyIn}<Traffic {traffic} {days} onchange={(d) => (days = d)} />{/if}
     {#if fleet.servers.length > 1}<Network {traffic} />{/if}
-    <Section title={t("servers.title")} isFlush><ServerRows /></Section>
+    <Section title={t("servers.title")} icon="nodes" count={fleet.servers.length} isFlush><ServerRows /></Section>
   {/if}
 </Page>

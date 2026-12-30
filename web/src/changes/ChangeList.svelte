@@ -5,7 +5,7 @@
   import { t, words } from "../words.svelte.ts";
 
   let { list, server, isPast = false }: { list: Change[]; server?: Server; isPast?: boolean } = $props();
-  const signs = $derived({ "+": "plan.new", "-": isPast ? "versions.gone" : "plan.gone", "~": isPast ? "versions.changed" : "plan.changed" } as const);
+  const signs = $derived({ "+": isPast ? "versions.added" : "plan.new", "-": isPast ? "versions.gone" : "plan.gone", "~": isPast ? "versions.changed" : "plan.changed" } as const);
 
   /** An entry that is on its way out is not among the entries any more, but its id tells the protocol. */
   const titleOf = (id: string) => fleet.protocol(server?.entries.find((e) => e.id === id)?.protocol ?? id)?.title ?? id;
@@ -21,7 +21,7 @@
 <ul class="changes">
   {#each list as change, i (i)}
     <li class="change">
-      <span class="tag">{t(signs[change.action])}</span>
+      <span class={["tag", { good: change.action === "+", danger: change.action === "-" }]}>{t(signs[change.action])}</span>
       <span><b>{nameOf(change)}</b>{#each change.details as detail, n (n)}<span class="muted small">{words.problem(detail)}</span>{/each}</span>
     </li>
   {/each}

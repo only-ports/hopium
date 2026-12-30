@@ -41,3 +41,7 @@ func UseTelegram(address string) func() {
 	telegramAPI = address
 	return func() { telegramAPI = was }
 }
+
+func (p *Panel) InWords(language string, values map[string]string) map[string]string {
+	return p.inWords(language, values)
+}

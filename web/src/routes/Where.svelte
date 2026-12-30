@@ -42,8 +42,8 @@
 </script>
 
 <div class="block where">
-  <label class="field-label" for={id}>{t("where.label")}</label>
-  <input class="input" {id} inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="youtube.com" bind:value={site} />
-  <p aria-live="polite">{#if found}{why} <Icon name="right" size={14} /> <b>{end}</b>{:else if !task.problems.length}<span class="muted">{t("where.hint")}</span>{/if}</p>
+  <label class="label-line" for={id}><Icon name="search" /><span class="field-label">{t("where.label")}</span></label>
+  <input class="input mono" {id} inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="youtube.com" bind:value={site} />
+  <p aria-live="polite">{#if found}<span class="chips"><span class="chip">{why}</span><Icon name="right" size={14} /><b>{end}</b></span>{:else if !task.problems.length}<span class="muted">{t("where.hint")}</span>{/if}</p>
   {#if site.trim()}<Problems list={task.problems} level="warning" />{/if}
 </div>

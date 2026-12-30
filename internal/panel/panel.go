@@ -33,6 +33,7 @@ type Options struct {
 	Adjust   func(*app.App)                                              // puts made-up servers in the place of real ones
 	Prober   Prober                                                      // comes in through entries, may be nil
 	Say      func(language, key string, values map[string]string) string // the texts of the pages, for messages
+	Proxy    string                                                      // the secret of a proxy that lets only the owner through, or empty
 	Now      func() time.Time
 	Log      *log.Logger
 }

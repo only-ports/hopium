@@ -22,8 +22,8 @@
   }
 </script>
 
-<section class="notice">
-  <div><h2 class="block-title">{t("server.ready")}</h2><p class="muted small">{t("server.readyAbout")}</p></div>
+<section class="notice good">
+  <h2 class="block-title"><Icon name="check" size={18} />{t("server.ready")}</h2>
   <button class="button primary" type="button" disabled={task.busy} aria-busy={task.busy} onclick={connect}>{#if task.busy}<Icon name="loader" />{/if}{t("phone.title")}</button>
 </section>
 <Problems list={task.problems} />

@@ -55,7 +55,7 @@
 
 {#snippet actions()}{#if settings.telegram || settings.webhook}<button class="button secondary" type="button" disabled={testing.busy} aria-busy={testing.busy} onclick={test}>{#if testing.busy}<Icon name="loader" />{/if}{t("notices.test")}</button>{/if}{/snippet}
 
-<Section title={t("notices.title")} isFlush {actions}>
+<Section title={t("notices.title")} icon="bell" isFlush {actions}>
   <ul class="rows">
     <li class="row"><span class="row-main"><span class="row-title">{t("notices.telegram")}</span><span class="row-note">{settings.telegram ? t("notices.telegramOn", { name: settings.telegram }) : t("notices.telegramOff")}</span></span>
       {#if settings.telegram}<button class="button quiet" type="button" onclick={() => off("telegram")}>{t("notices.disconnect")}</button>{:else}<button class="button secondary" type="button" onclick={() => open("telegram")}>{t("notices.connect")}</button>{/if}</li>

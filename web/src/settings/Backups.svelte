@@ -6,6 +6,7 @@
   import Field from "../parts/Field.svelte";
   import Icon from "../parts/Icon.svelte";
   import Problems from "../parts/Problems.svelte";
+  import ProofField from "../parts/ProofField.svelte";
   import Section from "../parts/Section.svelte";
   import Submit from "../parts/Submit.svelte";
   import { Task } from "../task.svelte.ts";
@@ -61,7 +62,7 @@
   <button class="button secondary" type="button" onclick={() => { clear(); isPassword = true; }}>{t(backups.hasPassword ? "backups.change" : "backups.set")}</button>
 {/snippet}
 
-<Section title={t("backups.title")} isFlush {actions}>
+<Section title={t("backups.title")} icon="archive" isFlush {actions}>
   <ul class="rows">
     <li class="row muted">{t(backups.hasPassword ? "backups.on" : "backups.off")}</li>
     {#each backups.list as b (b.name)}
@@ -75,7 +76,7 @@
   <form class="form" onsubmit={savePassword} novalidate>
     <Field label={t("backups.password")} hint={t("backups.passwordHint")} error={isTried ? errors.password : ""}>{#snippet children(field)}<input class="input" type="password" autocomplete="new-password" data-first {...field} bind:value={form.password} />{/snippet}</Field>
     <Field label={t("password.again")} error={isTried ? errors.again : ""}>{#snippet children(field)}<input class="input" type="password" autocomplete="new-password" {...field} bind:value={form.again} />{/snippet}</Field>
-    <Field label={t("code.label")}>{#snippet children(field)}<input class="input mono code" autocomplete="one-time-code" {...field} bind:value={form.code} />{/snippet}</Field>
+    <ProofField bind:value={form.code} />
     {#if backups.hasPassword}<p class="muted small">{t("backups.passwordAbout")}</p>{/if}
     <Problems list={task.problems} />
     <Submit {task} text={t("save")} oncancel={() => (isPassword = false)} />
@@ -85,7 +86,7 @@
 <Dialog bind:open={() => !!taken, () => (taken = undefined)} title={t("backups.takeTitle")}>
   <form class="form" onsubmit={take} novalidate>
     <p>{t("backups.takeAbout")}</p>
-    <Field label={t("code.label")}>{#snippet children(field)}<input class="input mono code" autocomplete="one-time-code" data-first {...field} bind:value={form.code} />{/snippet}</Field>
+    <ProofField bind:value={form.code} isFirst />
     <Problems list={task.problems} />
     <Submit {task} text={t("backups.take")} oncancel={() => (taken = undefined)} />
   </form>

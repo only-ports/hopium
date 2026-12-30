@@ -13,7 +13,7 @@
   let password = $state("");
   let code = $state("");
   let isTried = $state(false);
-  /** Until an app was connected the password alone leads to the page that connects it. */
+  /** The owner has turned codes on in the settings. */
   const needsCode = $derived(session.now?.needsCode ?? true);
 
   async function enter(e: SubmitEvent) {
@@ -41,11 +41,13 @@
     <Submit {task} text={t("login.enter")} />
   </form>
   <details class="door-lost">
-    <summary class="link">{t("login.lost")}</summary>
+    <summary class="link">{t(needsCode ? "login.lost" : "login.forgotten")}</summary>
     <div class="stack">
-      <p class="muted small">{t("login.lostPhone")}</p>
-      <CopyLine value={session.now?.commands.resetCode ?? ""} label={t("command")} />
-      <p class="muted small">{t("login.lostPassword")}</p>
+      {#if needsCode}
+        <p class="muted small">{t("login.lostPhone")}</p>
+        <CopyLine value={session.now?.commands.resetCode ?? ""} label={t("command")} />
+      {/if}
+      <p class="muted small">{t(needsCode ? "login.lostPassword" : "login.newPassword")}</p>
       <CopyLine value={session.now?.commands.resetPassword ?? ""} label={t("command")} />
     </div>
   </details>

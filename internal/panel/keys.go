@@ -110,8 +110,8 @@ func (p *Panel) listKeys(*request, api.None) ([]api.ProgramKey, error) {
 	return out, err
 }
 
-func (p *Panel) addKey(_ *request, in api.NewKey) (api.Secret, error) {
-	if err := p.again(in.Code); err != nil {
+func (p *Panel) addKey(r *request, in api.NewKey) (api.Secret, error) {
+	if err := p.again(r, in.Code); err != nil {
 		return api.Secret{}, err
 	}
 	k := store.Key{Name: strings.TrimSpace(in.Name), Level: in.Level, Group: in.Group, Created: p.Now()}

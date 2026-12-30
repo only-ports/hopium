@@ -7,7 +7,7 @@
   let { value = $bindable(), label = t("limit.label"), error = "" }: { value: Limit; label?: string; error?: string } = $props();
 </script>
 
-<Field {label} hint={value.per === "none" ? "" : t("limit.hint")} {error}>
+<Field {label} info={t("limit.hint")} {error}>
   {#snippet children(field)}
     <div class="with-button">
       {#if value.per !== "none"}<input class="input amount" inputmode="decimal" maxlength="9" aria-label={label} {...field} bind:value={value.amount} />{/if}

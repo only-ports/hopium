@@ -103,7 +103,7 @@ func (p *Panel) links(r *request, _ api.None) ([]api.Link, error) {
 	}
 	out := []api.Link{}
 	for _, w := range ways {
-		l := api.Link{Title: w.Title, Protocol: w.Entry.Module.ID, File: w.File}
+		l := api.Link{Title: w.Title, Route: w.Route(), Server: w.Node.Title(), Port: w.Entry.Port, Protocol: w.Entry.Module.ID, File: w.File}
 		if w.File == "" {
 			if l.Text, err = w.Text(0); err != nil {
 				return nil, err

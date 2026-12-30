@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -30,7 +31,7 @@ import (
 var kinds = map[string]string{
 	"server-down": "servers", "server-up": "servers", "server-failed": "servers", "entry-blocked": "servers", "entry-back": "servers",
 	"access-soon": "access", "access-ended": "access", "traffic-most": "traffic", "traffic-spent": "traffic",
-	"list-changed": "lists", "login": "login", "key-added": "login", "login-paused": "login",
+	"list-changed": "lists", "login": "login", "key-added": "login", "login-paused": "login", "codes-off": "login",
 }
 
 // channels are where messages go, with their secrets.
@@ -115,12 +116,12 @@ func (p *Panel) send(c channels, code string, values map[string]string) error {
 	var failed []error
 	if c.Telegram.Chat != 0 {
 		language := "en"
-		if o, err := p.store.Owner(); err == nil && o != nil && o.Language != "" {
-			language = o.Language
+		if known, err := p.store.Language(); err == nil && known != "" {
+			language = known
 		}
 		text := code
 		if p.Say != nil {
-			text = p.Say(language, "journal.events."+code, values)
+			text = p.Say(language, "journal.events."+code, p.inWords(language, values))
 		}
 		_, err := p.telegram(ctx, c.Telegram.Token, "sendMessage", url.Values{"chat_id": {strconv.FormatInt(c.Telegram.Chat, 10)}, "text": {text}})
 		failed = append(failed, err)
@@ -129,6 +130,18 @@ func (p *Panel) send(c channels, code string, values map[string]string) error {
 		failed = append(failed, p.hook(ctx, c, code, values))
 	}
 	return errors.Join(failed...)
+}
+
+// inWords replaces what only the panel understands: the id of a protocol and the unit of an amount.
+func (p *Panel) inWords(language string, values map[string]string) map[string]string {
+	out := maps.Clone(values)
+	if _, mods, err := p.app().Read(); err == nil && mods[values["protocol"]] != nil {
+		out["protocol"] = mods[values["protocol"]].Title
+	}
+	if n, unit, ok := strings.Cut(values["limit"], " "); ok {
+		out["limit"] = p.Say(language, "units."+strings.ToLower(unit), map[string]string{"n": n})
+	}
+	return out
 }
 
 func (p *Panel) hook(ctx context.Context, c channels, code string, values map[string]string) error {

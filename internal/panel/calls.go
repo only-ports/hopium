@@ -20,6 +20,8 @@ type request struct {
 	w       http.ResponseWriter
 	session *store.Session // nil before the login
 	key     *store.Key     // of a program, instead of a login
+
+	isFromProxy bool // the login was checked in front of the panel, the session is an empty one then
 }
 
 // Who may make a call.
@@ -27,7 +29,6 @@ type access int
 
 const (
 	anybody access = iota
-	half           // the password has fitted, the app with codes is not connected yet
 	owner
 )
 
@@ -58,7 +59,9 @@ func on[In, Out any](p *Panel, path string, who access, f func(r *request, in In
 		r := &request{Request: hr, w: w}
 		var in In
 		out, err := func() (out Out, err error) {
-			if r.session, err = p.session(hr); err != nil {
+			if r.isFromProxy = p.fromProxy(hr); r.isFromProxy {
+				r.session = &store.Session{}
+			} else if r.session, err = p.session(hr); err != nil {
 				return out, err
 			}
 			if r.session == nil && who == owner {
@@ -73,7 +76,7 @@ func on[In, Out any](p *Panel, path string, who access, f func(r *request, in In
 				if err := p.mine(r); err != nil {
 					return out, err
 				}
-			} else if who != anybody && r.session == nil || who == owner && !r.session.Whole {
+			} else if who == owner && r.session == nil {
 				return out, refuse(http.StatusUnauthorized, "login-needed")
 			}
 			if hr.Method != http.MethodGet && reflect.TypeFor[In]() != reflect.TypeFor[api.None]() {
@@ -164,12 +167,10 @@ func fill(v reflect.Value) {
 }
 
 func (p *Panel) register() {
-	on(p, "GET /session", anybody, func(r *request, _ api.None) (api.Session, error) { return p.about(r.session) })
+	on(p, "GET /session", anybody, func(r *request, _ api.None) (api.Session, error) { return p.about(r) })
 	on(p, "POST /setup/password", anybody, p.setPassword)
-	on(p, "GET /setup/app", half, p.appSetup)
-	on(p, "POST /setup/app", half, p.confirmApp)
 	on(p, "POST /login", anybody, p.logIn)
-	on(p, "POST /logout", half, p.logOut)
+	on(p, "POST /logout", owner, p.logOut)
 
 	on(p, "GET /state", owner, p.state)
 	on(p, "POST /servers/meet", owner, p.meet)
@@ -224,6 +225,9 @@ func (p *Panel) register() {
 
 	on(p, "GET /settings", owner, p.settings)
 	on(p, "POST /settings/password", owner, p.newPassword)
+	on(p, "GET /settings/app", owner, p.appSetup)
+	on(p, "POST /settings/app", owner, p.confirmApp)
+	on(p, "POST /settings/app/off", owner, p.dropCodes)
 	on(p, "POST /settings/spare-codes", owner, p.spareCodes)
 	on(p, "POST /settings/language", owner, p.language)
 	on(p, "POST /settings/log-out", owner, p.endSession)

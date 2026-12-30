@@ -79,6 +79,13 @@ export function hasAlso(protocol: string, fields: Record<string, string>): boole
   return !!info?.also && fields[info.alsoField] === "true";
 }
 
+/** What an entry listens in: TCP, UDP or both. */
+export function networksOf(server: Server, e: Entry): string[] {
+  const info = fleet.protocol(e.protocol);
+  if (!info) return [];
+  return hasAlso(e.protocol, e.fields) && !rivalOf(server, e.protocol, e.port, e) ? [info.network, info.also] : [info.network];
+}
+
 /** What a server is like, in one word. */
 export function healthOf({ job, look, entries }: Server, isLooking = false): Health {
   if (job?.state === "running") return { level: "off", text: job.kind === "remove" ? "health.removing" : "health.installing" };

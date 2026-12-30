@@ -3,11 +3,11 @@
   import { amount } from "../units.ts";
   import { t } from "../words.svelte.ts";
 
-  let { used, limit, note = "" }: { used: number; limit: number; note?: string } = $props();
+  let { used, limit, note = "", isShort = false }: { used: number; limit: number; note?: string; isShort?: boolean } = $props();
   const part = $derived(limit ? Math.min(100, (used / limit) * 100) : 0);
 </script>
 
-<div class="usage">
-  <span>{limit ? t("limit.used", { used: amount(used), limit: amount(limit) }) : t("limit.month_used", { used: amount(used) })}{#if note}{" "}<span class="muted">{note}</span>{/if}</span>
+<div class={["usage", { short: isShort }]}>
+  <span>{amount(used)}{#if limit}{" "}<span class="muted">/ {amount(limit)}</span>{:else if !isShort}{" "}<span class="muted">{t("limit.thisMonth")}</span>{/if}{#if note}{" "}<span class="muted small">{note}</span>{/if}</span>
   {#if limit}<span class={["usage-bar", { full: part >= 100, most: part >= 80 }]} role="presentation"><span style:width="{part}%"></span></span>{/if}
 </div>

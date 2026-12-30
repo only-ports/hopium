@@ -35,15 +35,15 @@ everybody.
 ## The first time
 
 1. Open `http://localhost:8737`, type the one-time code and choose a password.
-2. Scan the QR code with an app for one-time codes, such as Aegis, 2FAS or Google Authenticator, and type a code from it.
-3. Add a server. You run one command there, the panel does the rest.
-4. If the firewall of the server is closed, press "Open the ports". Some hosters have one more firewall in their control
+2. Add a server. You run one command there, the panel does the rest.
+3. If the firewall of the server is closed, press "Open the ports". Some hosters have one more firewall in their control
    panel, that one only you can open.
-5. Press "Connect a phone" and scan two codes: one leads to the app, the other is the profile. The page says when the phone
+4. Press "Connect a client" and scan two codes: one leads to the app, the other is the profile. The page says when the client
    has connected. The Placebo app is not in the stores yet: send its file to the phone and scan the code of Placebo or
    AmneziaWG, the app takes the other entries by itself.
 
-Then make spare codes in the settings. Each of them once replaces a code from the app.
+The password is enough to come in. If you want more, turn on codes from an app in the settings, such as Aegis, 2FAS or Google
+Authenticator, and make spare codes there. Each of them once replaces a code from the app.
 
 ## The panel is on another computer
 
@@ -55,11 +55,41 @@ ssh -N -o ExitOnForwardFailure=yes -L 8737:127.0.0.1:8737 root@your-server
 
 Then open `http://localhost:8737` in your browser. At any other address the panel only explains this.
 
+## A proxy in front that checks the login
+
+If a proxy lets only you through, for example one with Authelia or Authentik, the panel does not have to ask for a password of its
+own. Give both the same secret:
+
+```bash
+openssl rand -hex 32
+```
+
+The panel takes it from the variable `HOPIUM_PROXY_SECRET`, the proxy sends it with every request in the header
+`Hopium-Proxy-Secret` and calls the panel `localhost`. In Caddy:
+
+```
+panel.example.org {
+	forward_auth authelia:9091 {
+		uri /api/authz/forward-auth
+	}
+	reverse_proxy hopium:8737 {
+		header_up Host localhost
+		header_up Hopium-Proxy-Secret {$HOPIUM_PROXY_SECRET}
+		header_down Set-Cookie "$" "; Secure"
+	}
+}
+```
+
+- Whoever comes with the secret is the owner and is asked for nothing, not even before a server is removed. So the proxy has to
+  check the login of every request, and nobody else may know the secret.
+- Whoever comes past the proxy meets the usual login. A panel that has never had a password shows the page for the one-time code
+  there.
+
 ## When the way in is lost
 
 | | |
 |---|---|
-| The phone with the codes | `hopium reset-code` |
+| The phone with the codes | `hopium reset-code`, it turns codes off |
 | The password | `hopium reset-password` |
 
 With Docker they start with `docker exec -it hopium`, for example `docker exec -it hopium hopium reset-code`. Both log out
@@ -131,7 +161,7 @@ The header `Hopium-Signature` is `sha256=` and HMAC-SHA256 of the body in hex, w
 Give an entry of Placebo your own domain: make an A record that leads to the server, put the entry on port 443 and type the name
 into "Your own domain". The server gets a certificate from Let's Encrypt by itself, so you agree to its terms by this.
 
-Then every profile has one link. In a browser it shows how to set up a phone. In v2rayNG, Happ and other apps it is a
+Then every profile has one link. In a browser it shows how to set a client up. In v2rayNG, Happ and other apps it is a
 subscription: they come back every 6 hours and take new addresses and ports. Everybody else sees an ordinary site there.
 
 - Such an app gets the entries of VLESS. Files of AmneziaWG are still handed out one by one, and the Placebo app does not need
@@ -142,7 +172,7 @@ subscription: they come back every 6 hours and take new addresses and ports. Eve
 
 ## When an entry is blocked
 
-Every 10 minutes the panel comes in through every entry like a phone and downloads a little. It tells apart an entry that does
+Every 10 minutes the panel comes in through every entry like a client and downloads a little. It tells apart an entry that does
 not answer from one that begins and freezes, both look like a block when the server itself works. It sees only the network
 where it stands, so a panel at home sees what you see at home. On a Mac the panel can not check VLESS. At an entry of Placebo it also says when
 HTTP/3 does not get through.
@@ -186,7 +216,7 @@ The file is a `tar.gz` encrypted with [age](https://age-encryption.org), `age -d
 
 It opens only at `localhost` and has no domain of its own. Programs use [the API](api.md).
 
-The Placebo app [learns about changes by itself](server.md#what-phones-learn-by-themselves). Other apps do it only with
+The Placebo app [learns about changes by itself](server.md#what-clients-learn-by-themselves). Other apps do it only with
 [one link that renews itself](#one-link-that-renews-itself), otherwise a person needs a new link after a new address or port.
 
 ## Build the image

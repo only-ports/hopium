@@ -72,19 +72,48 @@ func TestCodesWorkOnce(t *testing.T) {
 	if !must[bool](t)(s.UseSpareCode([]byte{1})) || must[bool](t)(s.UseSpareCode([]byte{1})) || must[int](t)(s.SpareCodes()) != 1 {
 		t.Error("spare codes")
 	}
+	if o := must[*Owner](t)(s.Owner()); !o.Confirmed {
+		t.Error("a code has fitted, but codes are off")
+	}
+	if err := s.DropCodes([]byte("next")); err != nil {
+		t.Fatal(err)
+	}
+	if o := must[*Owner](t)(s.Owner()); o.Confirmed || string(o.Secret) != "next" || must[int](t)(s.SpareCodes()) != 0 || !must[bool](t)(s.UseStep(5)) {
+		t.Errorf("%+v", o)
+	}
+}
+
+func TestLanguage(t *testing.T) {
+	s, _ := open(t)
+	if got := must[string](t)(s.Language()); got != "" {
+		t.Error(got)
+	}
+	if err := s.SetLanguage("ru"); err != nil || must[string](t)(s.Language()) != "ru" {
+		t.Error("nobody has an own login, but the language has to stay:", err)
+	}
+	must[bool](t)(s.AddOwner(Owner{Password: "p", Secret: []byte("s"), Language: "en"}))
+	if got := must[string](t)(s.Language()); got != "en" {
+		t.Error(got)
+	}
 }
 
 func TestSessions(t *testing.T) {
 	s, _ := open(t)
 	now := time.Unix(1_800_000_000, 0)
 	must[bool](t)(s.AddOwner(Owner{Password: "p", Secret: []byte("s")}))
-	for i, whole := range []bool{true, true, false} {
-		if err := s.AddSession([]byte{byte(i)}, Session{Whole: whole, Device: "Firefox", Created: now}); err != nil {
+	for i := range 3 {
+		if err := s.AddSession([]byte{byte(i)}, Session{Device: "Firefox", Created: now}); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if _, err := s.db.Exec("UPDATE sessions SET is_whole = 0 WHERE token = ?", []byte{2}); err != nil { // from an older version
+		t.Fatal(err)
+	}
+	if must[*Session](t)(s.Session([]byte{2}, now.Add(-time.Hour))) != nil {
+		t.Error("half a login works")
+	}
 	first := must[*Session](t)(s.Session([]byte{0}, now.Add(-time.Hour)))
-	if first == nil || !first.Whole || !first.Created.Equal(now) {
+	if first == nil || !first.Created.Equal(now) {
 		t.Fatalf("%+v", first)
 	}
 	if must[*Session](t)(s.Session([]byte{0}, now)) != nil {

@@ -12,7 +12,9 @@
   import Picks from "../parts/Picks.svelte";
   import Problems from "../parts/Problems.svelte";
   import Section from "../parts/Section.svelte";
+  import Status from "../parts/Status.svelte";
   import Submit from "../parts/Submit.svelte";
+  import UntilField from "../parts/UntilField.svelte";
   import Usage from "../parts/Usage.svelte";
   import { router } from "../router.svelte.ts";
   import { Task } from "../task.svelte.ts";
@@ -65,24 +67,30 @@
   }
 </script>
 
-{#snippet actions()}
-  <button class="button secondary" type="button" disabled={task.busy} onclick={() => edit({ off: !group.off })}>{t(group.off ? "turnOn" : "turnOff")}</button>
-  <button class="button secondary" type="button" onclick={() => open("edit")}><Icon name="edit" />{t("edit")}</button>
-{/snippet}
+{#snippet status()}{#if group.off}<Status health={{ level: "off", text: "isOff" }} />{/if}{/snippet}
+{#snippet actions()}<button class="button secondary" type="button" onclick={() => open("edit")}><Icon name="edit" />{t("edit")}</button>{/snippet}
 
-<Page title={group.name} back={{ label: t("access.title"), href: "/access" }} {actions}>
+<Page
+  title={group.name}
+  back={{ label: t("access.title"), href: "/access" }}
+  {status}
+  {actions}
+  more={[
+    { label: t(group.off ? "turnOn" : "turnOff"), icon: "power", run: () => void edit({ off: !group.off }) },
+    { label: t("delete"), icon: "trash", isDanger: true, run: () => open("delete") },
+  ]}
+>
   <Problems list={waits} level="warning" />
   {#if !dialog}<Problems list={task.problems} />{/if}
   {#if group.off}<Callout level="warning">{t("groups.off")}</Callout>{/if}
-  <Section title={t("groups.settings")}>
-    <dl class="facts">
-      <div><dt>{t("groups.routes")}</dt><dd>{#each routes as r, i (r.id)}{i ? ", " : ""}<a class="link" href="/routes/{r.id}">{r.name}</a>{:else}<span class="muted">{t("groups.noRoutes")}</span>{/each}</dd></div>
-      <div><dt>{t("groups.traffic")}</dt><dd>{#if group.limit}<Usage used={group.used} limit={group.limit} note={limitNote(group.traffic)} />{:else}<Usage used={group.used} limit={0} note={t("limit.none")} />{/if}</dd></div>
-      <div><dt>{t("access.lastDay")}</dt><dd>{group.until ? words.day(group.until) : "—"}</dd></div>
+  <div class="block">
+    <dl class="stats">
+      <div><dt><Icon name="chart" size={14} />{t("traffic.title")}</dt><dd><Usage used={group.used} limit={group.limit} note={group.limit ? limitNote(group.traffic) : ""} /></dd></div>
+      <div><dt><Icon name="calendar" size={14} />{t("until.label")}</dt><dd>{group.until ? words.day(group.until) : t("until.none")}</dd></div>
+      <div><dt><Icon name="route" size={14} />{t("groups.routes")}</dt><dd>{#each routes as r (r.id)}<a href="/routes/{r.id}">{r.name}</a>{:else}<span class="muted">{t("groups.noRoutes")}</span>{/each}</dd></div>
     </dl>
-  </Section>
-  <Section title={t("access.title")} isFlush>{#if people.length}<ProfileRows {people} />{:else}<p class="row muted">{t("groups.empty")}</p>{/if}</Section>
-  <div class="actions"><button class="button danger" type="button" onclick={() => open("delete")}>{t("delete")}</button></div>
+  </div>
+  <Section title={t("groups.members")} icon="people" count={people.length} isFlush>{#if people.length}<ProfileRows {people} />{:else}<p class="row muted">{t("groups.empty")}</p>{/if}</Section>
 </Page>
 
 <Dialog bind:open={() => dialog === "edit", () => (dialog = undefined)} title={group.name}>
@@ -90,7 +98,7 @@
     <Field label={t("name")} error={isTried && !form.name.trim() ? t("noName") : ""}>{#snippet children(field)}<input class="input" maxlength="60" {...field} bind:value={form.name} />{/snippet}</Field>
     <Picks label={t("groups.routes")} options={fleet.state!.routes} bind:chosen={form.routes} />
     <LimitField label={t("groups.traffic")} bind:value={form.limit} error={isTried && writeLimit(form.limit) === undefined ? t("limit.wrong") : ""} />
-    <Field label={t("groups.until")} hint={t("groups.untilHint")}>{#snippet children(field)}<input class="input date" type="date" {...field} bind:value={form.until} />{/snippet}</Field>
+    <UntilField bind:value={form.until} />
     <Problems list={task.problems} />
     <Submit {task} text={t("save")} oncancel={() => (dialog = undefined)} />
   </form>

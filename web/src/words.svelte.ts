@@ -85,6 +85,12 @@ class Words {
     return line + fill(text, p.values);
   }
 
+  /** What to look at when a problem has several usual reasons. */
+  checks(p: Problem): string[] {
+    const text = this.#find(`checks.${p.code}`);
+    return text ? fill(text, p.values).split("\n") : [];
+  }
+
   #format(options: Intl.DateTimeFormatOptions) {
     return new Intl.DateTimeFormat(this.language === "en" ? "en-GB" : this.language, { calendar: "gregory", numberingSystem: "latn", ...options });
   }

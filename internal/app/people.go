@@ -309,6 +309,9 @@ type Way struct {
 	use   fleet.Use
 }
 
+// Route is the name of the way behind it.
+func (w *Way) Route() string { return w.use.Route.Title() }
+
 // Text is the link, or the file of a phone.
 func (w *Way) Text(phone int) (string, error) { return w.Entry.Link(w.use, phone, w.Title) }
 

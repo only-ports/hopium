@@ -81,8 +81,8 @@ func (p *Panel) backup() (string, error) {
 	return name, nil
 }
 
-func (p *Panel) setBackupPassword(_ *request, in api.BackupPassword) (api.None, error) {
-	if err := p.again(in.Code); err != nil {
+func (p *Panel) setBackupPassword(r *request, in api.BackupPassword) (api.None, error) {
+	if err := p.again(r, in.Code); err != nil {
 		return api.None{}, err
 	}
 	if !login.LongEnough(in.Password) {
@@ -104,8 +104,8 @@ func (p *Panel) backupNow(*request, api.None) (api.None, error) {
 	return api.None{}, err
 }
 
-func (p *Panel) takeBackup(_ *request, in api.TakeBackup) (api.File, error) {
-	if err := p.again(in.Code); err != nil {
+func (p *Panel) takeBackup(r *request, in api.TakeBackup) (api.File, error) {
+	if err := p.again(r, in.Code); err != nil {
 		return api.File{}, err
 	}
 	if !slices.ContainsFunc(p.backups(), func(b api.Backup) bool { return b.Name == in.Name }) {

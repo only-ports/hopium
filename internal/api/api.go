@@ -23,10 +23,12 @@ type None struct{}
 
 // Session tells which page is the first one.
 type Session struct {
-	Stage     string   `json:"stage" ts:"\"new\" | \"login\" | \"app\" | \"in\""` // new has no owner, app has a password only
-	NeedsCode bool     `json:"needsCode"`                                         // to log in, false until the app is connected
-	Language  string   `json:"language"`                                          // of the owner, empty before the login
-	Clock     int64    `json:"clock"`                                             // of the panel, codes depend on it
+	Stage     string   `json:"stage" ts:"\"new\" | \"login\" | \"in\""`   // new has no owner
+	NeedsCode bool     `json:"needsCode"`                                 // to log in, the owner has turned codes on
+	ByProxy   bool     `json:"byProxy"`                                   // the login is checked in front of the panel
+	Proof     string   `json:"proof" ts:"\"\" | \"code\" | \"password\""` // what is asked for before something that can not be put back
+	Language  string   `json:"language"`                                  // of the owner, empty before the login
+	Clock     int64    `json:"clock"`                                     // of the panel, codes depend on it
 	Demo      bool     `json:"demo"`
 	Version   string   `json:"version"`
 	Commands  Commands `json:"commands"`
@@ -39,7 +41,7 @@ type Commands struct {
 	ResetPassword string `json:"resetPassword"`
 }
 
-// SetPassword makes the owner.
+// SetPassword makes the owner. Codes from an app come later, if the owner wants them.
 type SetPassword struct {
 	Code     string `json:"code"`
 	Password string `json:"password"`
@@ -64,7 +66,8 @@ type Login struct {
 	Code     string `json:"code"`
 }
 
-// Code proves that the owner is here right now.
+// Code proves that the owner is here right now, as Session.Proof tells: a code, the password or nothing. In other
+// calls the field has the same name.
 type Code struct {
 	Code string `json:"code"`
 }
@@ -473,6 +476,9 @@ type Access struct {
 // Link is one way for a profile: a link, or a file for every phone.
 type Link struct {
 	Title    string  `json:"title"`
+	Route    string  `json:"route"`  // the names, for a list
+	Server   string  `json:"server"` // that the phone comes to
+	Port     int     `json:"port"`
 	Protocol string  `json:"protocol"`
 	Text     string  `json:"text"`
 	QR       *QR     `json:"qr"`
@@ -645,8 +651,6 @@ type Call struct {
 var Calls = []Call{
 	{"GET /session", None{}, Session{}},
 	{"POST /setup/password", SetPassword{}, Session{}},
-	{"GET /setup/app", None{}, AppSetup{}},
-	{"POST /setup/app", Code{}, Session{}},
 	{"POST /login", Login{}, Session{}},
 	{"POST /logout", None{}, None{}},
 
@@ -700,6 +704,9 @@ var Calls = []Call{
 
 	{"GET /settings", None{}, Settings{}},
 	{"POST /settings/password", NewPassword{}, None{}},
+	{"GET /settings/app", None{}, AppSetup{}},
+	{"POST /settings/app", Code{}, Session{}},
+	{"POST /settings/app/off", Code{}, Session{}},
 	{"POST /settings/spare-codes", Code{}, SpareCodes{}},
 	{"POST /settings/language", Language{}, None{}},
 	{"POST /settings/log-out", SessionID{}, None{}},

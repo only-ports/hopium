@@ -12,6 +12,7 @@
   import Problems from "../parts/Problems.svelte";
   import Section from "../parts/Section.svelte";
   import Submit from "../parts/Submit.svelte";
+  import UntilField from "../parts/UntilField.svelte";
   import Usage from "../parts/Usage.svelte";
   import { router } from "../router.svelte.ts";
   import { Task } from "../task.svelte.ts";
@@ -82,7 +83,7 @@
       {const people = $derived(fleet.profiles.filter((p) => p.group === g.id))}
       <section class="block flush">
         <header class="block-header">
-          <a class="block-link" href="/access/groups/{g.id}"><h2 class="block-title">{g.name}</h2>{#if g.off}<span class="status off"><span class="dot"></span>{t("isOff")}</span>{/if}<Icon name="right" /></a>
+          <a class="block-link" href="/access/groups/{g.id}"><Icon name="people" size={18} /><h2 class="block-title">{g.name}</h2><span class="count">{people.length}</span>{#if g.off}<span class="status off"><span class="dot"></span>{t("isOff")}</span>{/if}<Icon name="right" size={14} /></a>
           {#if g.limit}<Usage used={g.used} limit={g.limit} />{/if}
         </header>
         {#if people.length}<ProfileRows {people} />{:else}<p class="row muted">{t("groups.empty")}</p>{/if}
@@ -92,9 +93,9 @@
   {/if}
 </Page>
 
-<Dialog bind:open={isOpen} title={t("access.give")}>
+<Dialog bind:open={isOpen} title={t("access.new")}>
   <form class="form" onsubmit={add} novalidate>
-    <Field label={t("access.name")} hint={t("access.nameHint")} error={isTried && !name.trim() ? t("access.noName") : ""}>
+    <Field label={t("name")} info={t("access.nameHint")} error={isTried && !name.trim() ? t("access.noName") : ""}>
       {#snippet children(field)}<input class="input" maxlength="60" autocomplete="off" data-first {...field} bind:value={name} />{/snippet}
     </Field>
     {#if groups.length > 1}
@@ -102,18 +103,15 @@
         {#snippet children(field)}<select class="input select" {...field} bind:value={group}>{#each groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</select>{/snippet}
       </Field>
     {/if}
-    <Field label={t("access.lastDay")} hint={t("access.lastDayHint")}>
-      {#snippet children(field)}<input class="input date" type="date" {...field} bind:value={until} />{/snippet}
-    </Field>
+    <UntilField bind:value={until} usual={groups.find((g) => g.id === group)?.until} />
     <LimitField bind:value={limit} error={isTried && writeLimit(limit) === undefined ? t("limit.wrong") : ""} />
     <Problems list={task.problems} />
-    <Submit {task} text={t("access.give")} oncancel={() => (isOpen = false)} />
+    <Submit {task} text={t("add")} oncancel={() => (isOpen = false)} />
   </form>
 </Dialog>
 
 <Dialog bind:open={isGroupOpen} title={t("groups.add")}>
   <form class="form" onsubmit={addGroup} novalidate>
-    <p class="muted">{t("groups.about")}</p>
     <Field label={t("name")} error={isTried && !groupName.trim() ? t("noName") : ""}>{#snippet children(field)}<input class="input" maxlength="60" autocomplete="off" data-first {...field} bind:value={groupName} />{/snippet}</Field>
     {#if fleet.state?.routes.length}<Picks label={t("groups.routes")} options={fleet.state.routes} bind:chosen={groupRoutes} />{/if}
     <Problems list={adding.problems} />

@@ -3,14 +3,17 @@
   import type { ProgramKey } from "../api.ts";
   import { call } from "../call.ts";
   import { fleet } from "../fleet.svelte.ts";
+  import { kept } from "../kept.svelte.ts";
   import Confirm from "../parts/Confirm.svelte";
   import CopyLine from "../parts/CopyLine.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import Field from "../parts/Field.svelte";
   import Icon from "../parts/Icon.svelte";
   import Problems from "../parts/Problems.svelte";
+  import ProofField from "../parts/ProofField.svelte";
   import Section from "../parts/Section.svelte";
   import Submit from "../parts/Submit.svelte";
+  import UntilField from "../parts/UntilField.svelte";
   import { Task } from "../task.svelte.ts";
   import { t, words } from "../words.svelte.ts";
 
@@ -18,7 +21,7 @@
   const task = new Task();
   const removing = new Task();
   const levels = ["look", "access", "all"] as const;
-  let list = $state.raw<ProgramKey[]>([]);
+  const list = $derived(kept.keys ?? []);
   let isOpen = $state(false);
   let secret = $state("");
   let gone = $state.raw<ProgramKey>();
@@ -27,8 +30,7 @@
   const groups = $derived(fleet.state?.groups ?? []);
 
   async function load() {
-    const done = await loading.run(() => call("GET /keys"));
-    if (done) list = done.value;
+    await loading.run(kept.readKeys);
   }
   void load();
 
@@ -48,11 +50,11 @@
 
 {#snippet actions()}<button class="button secondary" type="button" onclick={() => { form = { name: "", level: "access", group: "", until: "", code: "" }; [isTried, secret, task.problems, isOpen] = [false, "", [], true]; }}><Icon name="plus" />{t("keys.add")}</button>{/snippet}
 
-<Section title={t("keys.title")} isFlush {actions}>
+<Section title={t("keys.title")} icon="key" count={list.length} note={list.length ? undefined : t("keys.about")} isFlush {actions}>
   <ul class="rows">
     {#each list as k (k.id)}
       <li class="row"><span class="row-main"><span class="row-title">{k.name}</span><span class="row-note">{aboutOf(k)}</span></span><button class="button quiet icon-only" type="button" aria-label="{t('delete')}: {k.name}" title={t("delete")} onclick={() => (gone = k)}><Icon name="trash" /></button></li>
-    {:else}<li class="row muted">{t("keys.about")}</li>{/each}
+    {/each}
   </ul>
 </Section>
 <Problems list={loading.problems} />
@@ -67,8 +69,8 @@
       {#if form.level === "access" && groups.length > 1}
         <Field label={t("keys.group")}>{#snippet children(field)}<select class="input select" {...field} bind:value={form.group}><option value="">{t("keys.anyGroup")}</option>{#each groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</select>{/snippet}</Field>
       {/if}
-      <Field label={t("access.lastDay")} hint={t("access.lastDayHint")}>{#snippet children(field)}<input class="input date" type="date" {...field} bind:value={form.until} />{/snippet}</Field>
-      <Field label={t("code.label")}>{#snippet children(field)}<input class="input mono code" autocomplete="one-time-code" {...field} bind:value={form.code} />{/snippet}</Field>
+      <UntilField bind:value={form.until} />
+      <ProofField bind:value={form.code} />
       <Problems list={task.problems} />
       <Submit {task} text={t("keys.add")} oncancel={() => (isOpen = false)} />
     </form>

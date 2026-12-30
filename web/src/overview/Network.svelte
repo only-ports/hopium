@@ -1,4 +1,4 @@
-<!-- Phones, servers and the internet with the traffic between them. A thicker line has carried more. -->
+<!-- Clients, servers and the internet with the traffic between them. A thicker line has carried more. -->
 <script lang="ts">
   import type { Traffic } from "../api.ts";
   import { fleet, healthOf } from "../fleet.svelte.ts";
@@ -9,7 +9,7 @@
   let { traffic }: { traffic?: Traffic } = $props();
   const [BOX, ROW, HIGH] = [150, 64, 40];
   let width = $state(720);
-  const PHONES = "phones";
+  const CLIENTS = "clients";
   const INTERNET = "internet";
 
   type Edge = { from: string; to: string; bytes: number };
@@ -25,7 +25,7 @@
     for (const r of fleet.state?.routes ?? []) {
       if (r.off) continue;
       r.places.forEach((place, i) => place.forEach((s) => {
-        if (!i) add(PHONES, s);
+        if (!i) add(CLIENTS, s);
         const next = r.places[i + 1];
         if (next) for (const n of next) add(s, n);
         else add(s, INTERNET);
@@ -35,7 +35,7 @@
     for (const row of traffic?.rows ?? []) {
       if (!fleet.server(row.server)) continue;
       if (row.link && !fleet.server(row.link)) continue;
-      add(row.link || PHONES, row.server, row.bytes);
+      add(row.link || CLIENTS, row.server, row.bytes);
       came.set(row.server, (came.get(row.server) ?? 0) + row.bytes);
       if (row.link) left.set(row.link, (left.get(row.link) ?? 0) + row.bytes);
     }
@@ -50,7 +50,7 @@
     for (const r of fleet.state?.routes ?? []) if (!r.off) r.places.forEach((place, i) => place.forEach((s) => depth.set(s, Math.max(depth.get(s) ?? 0, i))));
     const out: string[][] = [];
     for (const s of fleet.servers) if (depth.has(s.id)) (out[depth.get(s.id)!] ??= []).push(s.id);
-    return [[PHONES], ...out.filter(Boolean), [INTERNET]];
+    return [[CLIENTS], ...out.filter(Boolean), [INTERNET]];
   });
   const rows = $derived(Math.max(...columns.map((c) => c.length)));
   const height = $derived(rows * ROW);
@@ -58,7 +58,7 @@
   const spots = $derived(new Map(columns.flatMap((c, i) => c.map((id, k) => [id, { x: i * ((wide - BOX) / (columns.length - 1)), y: (height - c.length * ROW) / 2 + k * ROW + (ROW - HIGH) / 2 }] as const))));
   const most = $derived(Math.max(...edges.map((e) => e.bytes), 1));
   const thick = (bytes: number) => (bytes ? 1.5 + 8 * Math.sqrt(bytes / most) : 1);
-  const nameOf = (id: string) => (id === PHONES ? t("chain.phones") : id === INTERNET ? t("chain.internet") : (fleet.server(id)?.name ?? id));
+  const nameOf = (id: string) => (id === CLIENTS ? t("chain.phones") : id === INTERNET ? t("chain.internet") : (fleet.server(id)?.name ?? id));
   const cut = (text: string) => (text.length > 17 ? text.slice(0, 16) + "…" : text);
 
   function curve({ from, to }: Edge) {
@@ -72,7 +72,7 @@
   }
 </script>
 
-<Section title={t("traffic.map")}>
+<Section title={t("traffic.map")} icon="route">
   <div class="network" bind:clientWidth={width}>
     <svg width={wide} {height} role="img" aria-label={t("traffic.map")}>
       {#each edges as e (e.from + e.to)}<path class={["net-line", { quiet: !e.bytes }]} d={curve(e)} stroke-width={thick(e.bytes)}><title>{nameOf(e.from)} → {nameOf(e.to)}: {amount(e.bytes)}</title></path>{/each}

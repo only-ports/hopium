@@ -1,46 +1,57 @@
-<!-- The second factor. It can not be skipped: the login asks for it anyway. A closed tab comes back here after the password. -->
+<!-- Turns codes from an app on. From then on the login asks for one after the password. -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { AppSetup } from "../api.ts";
   import { call } from "../call.ts";
   import CopyLine from "../parts/CopyLine.svelte";
+  import Dialog from "../parts/Dialog.svelte";
   import Field from "../parts/Field.svelte";
   import Problems from "../parts/Problems.svelte";
   import Qr from "../parts/Qr.svelte";
   import Submit from "../parts/Submit.svelte";
-  import { router } from "../router.svelte.ts";
   import { session } from "../session.svelte.ts";
   import { Task } from "../task.svelte.ts";
   import { t } from "../words.svelte.ts";
-  import Door from "./Door.svelte";
 
+  let { open = $bindable(), ondone }: { open: boolean; ondone: () => void } = $props();
   const loading = new Task();
   const task = new Task();
   let app = $state.raw<AppSetup>();
   let code = $state("");
   let isTried = $state(false);
   const error = $derived(isTried && code.length !== 6 ? t("code.six") : "");
+  /** Codes depend on the time, half a minute is already too much. */
+  const isClockWrong = $derived(Math.abs(session.ahead) > 30);
 
-  void loading.run(() => call("GET /setup/app")).then((done) => {
-    app = done?.value;
-    // It was connected in another tab.
-    if (loading.problems[0]?.code === "app-connected") void session.load();
+  $effect(() => {
+    if (open) untrack(begin);
   });
+
+  function begin() {
+    [code, isTried, app, task.problems] = ["", false, undefined, []];
+    void loading.run(() => call("GET /settings/app")).then((done) => {
+      app = done?.value;
+    });
+  }
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
     isTried = true;
     if (code.length !== 6) return;
-    const done = await task.run(() => call("POST /setup/app", { body: { code } }));
+    const done = await task.run(() => call("POST /settings/app", { body: { code } }));
     if (!done) return;
-    router.replace("/");
     session.enter(done.value);
+    open = false;
+    ondone();
   }
 </script>
 
-<Door title={t("app.title")} about={t("app.about")}>
+<Dialog bind:open title={t("app.title")}>
   <Problems list={loading.problems} />
   {#if app}
     <form class="form" onsubmit={save} novalidate>
+      <p>{t("app.about")}</p>
+      {#if isClockWrong}<p class="field-error">{t("door.clock", { count: Math.abs(session.ahead) })}</p>{/if}
       <div class="stack">
         <Qr code={app.qr} label={t("app.qr")} />
         <p class="muted small">{t("app.noCamera")}</p>
@@ -51,11 +62,7 @@
         {#snippet children(field)}<input class="input mono code" {...field} autocomplete="one-time-code" inputmode="numeric" placeholder="000000" bind:value={() => code, (typed) => (code = typed.replace(/\D/g, "").slice(0, 6))} />{/snippet}
       </Field>
       <Problems list={task.problems} />
-      <Submit {task} text={t("app.open")} />
-      <div class="stack door-lost">
-        <p class="muted small">{t("app.lost")}</p>
-        <CopyLine value={session.now?.commands.resetCode ?? ""} label={t("command")} />
-      </div>
+      <Submit {task} text={t("app.turnOn")} oncancel={() => (open = false)} />
     </form>
   {/if}
-</Door>
+</Dialog>

@@ -1,14 +1,21 @@
 <script lang="ts">
   import type { Entry } from "../api.ts";
   import { call } from "../call.ts";
-  import { fleet, healthOf, isBad, isBlocking, isWaiting, hasAlso, rivalOf, siteOf } from "../fleet.svelte.ts";
+  import { fleet, hasAlso, healthOf, isBad, isBlocking, isWaiting, networksOf, rivalOf, siteOf } from "../fleet.svelte.ts";
+  import { unfold } from "../motion.ts";
+  import Actions from "../parts/Actions.svelte";
   import Callout from "../parts/Callout.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import Field from "../parts/Field.svelte";
   import FineField from "../parts/FineField.svelte";
   import Icon from "../parts/Icon.svelte";
+  import Info from "../parts/Info.svelte";
+  import Mark from "../parts/Mark.svelte";
+  import type { MenuItem } from "../parts/Menu.svelte";
   import Page from "../parts/Page.svelte";
+  import Port from "../parts/Port.svelte";
   import Problems from "../parts/Problems.svelte";
+  import ProofField from "../parts/ProofField.svelte";
   import Section from "../parts/Section.svelte";
   import Status from "../parts/Status.svelte";
   import Submit from "../parts/Submit.svelte";
@@ -64,6 +71,17 @@
 
   const isImproving = (advice: string) => improving.busy && improved === advice;
   const titleOf = (e: Entry) => fleet.protocol(e.protocol)?.title ?? e.protocol;
+
+  const isRival = (e: Entry) => hasAlso(e.protocol, e.fields) && !!rivalOf(server, e.protocol, e.port, e);
+  const entryItems = (e: Entry): MenuItem[] => [
+    { label: t("edit"), icon: "edit", run: () => openEntry(e) },
+    ...(server.entries.length > 1 ? [{ label: t("delete"), icon: "trash" as const, isDanger: true, run: () => (entryToRemove = e) }] : []),
+  ];
+  const more = $derived<MenuItem[]>([
+    { label: t("edit"), icon: "edit", isOff: isBusy, run: openEdit },
+    { label: t("fine.label"), icon: "sliders", isOff: isBusy, run: () => ([fine, editing.problems, isFineOpen] = [server.fine, [], true]) },
+    { label: t("server.remove"), icon: "trash", isDanger: true, isOff: isBusy, run: () => ([code, isGone, removing.problems, isRemoveOpen] = ["", false, [], true]) },
+  ]);
 
   function openEntry(e?: Entry) {
     entry = e;
@@ -135,30 +153,23 @@
 {#snippet actions()}
   <button class="button secondary" type="button" disabled={isLooking || isBusy || checking.busy} aria-busy={isLooking || checking.busy} onclick={checkAll}><Icon name={isLooking || checking.busy ? "loader" : "refresh"} />{t("server.check")}</button>
 {/snippet}
+{#snippet addEntry()}<button class="button secondary" type="button" disabled={isBusy} onclick={() => openEntry()}><Icon name="plus" />{t("add")}</button>{/snippet}
 
-{#snippet also(e: Entry)}
-  {const rival = $derived(server && rivalOf(server, e.protocol, e.port, e))}
-  {#if hasAlso(e.protocol, e.fields)}<span class="row-note">{rival ? t("entry.without", { port: e.port, name: titleOf(rival) }) : t("entry.with")}</span>{/if}
-{/snippet}
-{#snippet addEntry()}<button class="button secondary" type="button" disabled={isBusy} onclick={() => openEntry()}><Icon name="plus" />{t("entry.add")}</button>{/snippet}
-{#snippet openFine()}<button class="button secondary" type="button" onclick={() => { fine = server.fine; editing.problems = []; isFineOpen = true; }}><Icon name="edit" />{t("edit")}</button>{/snippet}
-{#snippet edit()}<button class="button secondary" type="button" disabled={isBusy} onclick={openEdit}><Icon name="edit" />{t("edit")}</button>{/snippet}
-<Page title={server.name} back={{ label: t("servers.title"), href: "/servers" }} {status} {actions}>
+<Page title={server.name} back={{ label: t("servers.title"), href: "/servers" }} {status} {actions} {more} onrename={isBusy ? undefined : openEdit}>
   {#if job && isBusy}
-    <section class="block" aria-label={t(job.kind === "remove" ? "health.removing" : "health.installing")}>
-      <div class="block-body">
+    <div transition:unfold>
+      <Section title={t(job.kind === "remove" ? "health.removing" : "job.title")} icon="sliders" note={job.kind === "remove" ? undefined : t("job.about")}>
         {#if job.kind === "remove"}
           <p class="waiting" role="status"><Icon name="loader" />{t("server.removing")}</p>
         {:else}
-          <ol class="progress">
+          <ol class="progress" role="status">
             {#each steps as one, i (one)}
-              <li class={i < at ? "done" : i === at ? "now" : "later"}>{#if i <= at}<Icon name={i < at ? "check" : "loader"} />{:else}<span class="dot"></span>{/if}{t(`job.${one}`)}</li>
+              <li class={i < at ? "done" : i === at ? "now" : "later"}><span class="step-mark">{#if i < at}<Icon name="check" size={14} />{:else if i === at}<Icon name="loader" size={14} />{:else}{i + 1}{/if}</span>{t(`job.${one}`)}</li>
             {/each}
           </ol>
-          <p class="muted small" role="status">{t("job.about")}</p>
         {/if}
-      </div>
-    </section>
+      </Section>
+    </div>
   {:else}
     {#if job?.state === "failed"}
       <Callout level="danger"><p><b>{t(job.kind === "remove" ? "job.notRemoved" : "job.failed")}</b></p>{#each job.problems as p, i (i)}<p>{words.problem(p)}</p>{/each}</Callout>
@@ -177,7 +188,7 @@
       <Problems list={starting.problems} />
     {:else if isWaiting(look) && !fleet.state?.waiting.some((w) => w.server === id)}
       <section class="notice">
-        <div><h2 class="block-title">{t("server.changes", { count: look!.plan!.changes.length })}</h2><p class="muted small">{t("server.changesAbout")}</p></div>
+        <h2 class="block-title">{t("server.changes", { count: look!.plan!.changes.length })}</h2>
         <button class="button primary" type="button" onclick={() => (isPlanOpen = true)}>{t("server.see")}</button>
       </section>
     {:else if closed}
@@ -193,15 +204,33 @@
 
   {#if bad.length && !isBusy}<Blocked {server} {bad} onport={openEntry} onprotocol={() => openEntry()} />{/if}
 
-  <Section title={t("server.entries")} isFlush actions={addEntry}>
+  <div class="block">
+    <dl class="stats">
+      <div><dt><Icon name="globe" size={14} />{t("server.address")}</dt><dd class="mono">{server.address}</dd></div>
+      <div><dt><Icon name="nodes" size={14} />{t("server.system")}</dt><dd>{look?.os || "—"}</dd></div>
+      <div><dt><Icon name="layers" size={14} />Xray</dt><dd>{look?.xray || "—"}</dd></div>
+      <div><dt><Icon name="zap" size={14} />BBR<Info text={t("server.bbrAbout")} /></dt><dd>{#if look?.os}{#if look.bbr}{t("on")}{:else}<button class="link-button" type="button" disabled={improving.busy || isBusy} aria-busy={isImproving("advice-bbr")} onclick={() => improve("advice-bbr")}>{t("turnOn")}</button>{/if}{:else}—{/if}</dd></div>
+      <div><dt><Icon name="history" size={14} />{t("server.checked")}</dt><dd>{look ? words.moment(look.at) : "—"}</dd></div>
+    </dl>
+  </div>
+
+  <Section title={t("server.entries")} icon="door" count={server.entries.length} info={t("entry.about")} isFlush actions={addEntry}>
     <ul class="rows">
       {#each server.entries as e (e.id)}
         <li class="row">
-          <span class="row-main"><span class="row-title">{titleOf(e)}</span><span class="row-note">{t("entry.port", { port: e.port })}/{fleet.protocol(e.protocol)?.network}{siteOf(e) ? `, ${siteOf(e)}` : ""}</span>{@render also(e)}{#if e.check}<span class={["row-note", { warning: isBad(e) }]}>{#if isBad(e)}<Icon name="warning" size={14} />{/if}{t(`entry.${e.check.state}`, { ms: e.check.milliseconds })}{e.check.noHttp3 ? `, ${t("entry.noHttp3")}` : ""}</span>{/if}</span>
-          <span class="actions">
-            <button class="button quiet icon-only" type="button" disabled={isBusy} aria-label="{t('edit')}: {titleOf(e)}" title={t("edit")} onclick={() => openEntry(e)}><Icon name="edit" /></button>
-            {#if server.entries.length > 1}<button class="button quiet icon-only" type="button" disabled={isBusy} aria-label="{t('delete')}: {titleOf(e)}" title={t("delete")} onclick={() => (entryToRemove = e)}><Icon name="trash" /></button>{/if}
+          <Mark protocol={e.protocol} />
+          <span class="row-main">
+            <span class="row-title">{titleOf(e)}</span>
+            <span class="chips">
+              <Port port={e.port} networks={networksOf(server, e)} />
+              {#if siteOf(e)}<span class="chip mono"><Icon name="globe" size={12} />{siteOf(e)}</span>{/if}
+              {#if isRival(e)}<span class="chip">{t("entry.without")}<Info text={t("entry.withoutAbout", { port: e.port, name: titleOf(rivalOf(server, e.protocol, e.port, e)!) })} /></span>{/if}
+              {#if e.check?.noHttp3}<span class="chip warning">{t("entry.noHttp3")}</span>{/if}
+              {#if e.fine}<span class="chip">{t("fine.title")}</span>{/if}
+            </span>
           </span>
+          {#if e.check}<Status health={{ level: isBad(e) ? "warning" : e.check.state === "works" ? "good" : "off", text: `entry.${e.check.state}` }} values={{ ms: e.check.milliseconds }} title={t("entry.checkAbout")} />{/if}
+          <Actions name={titleOf(e)} items={entryItems(e)} isOff={isBusy} />
         </li>
       {/each}
     </ul>
@@ -210,34 +239,17 @@
   <Exits {server} />
 
   {#if advice.length && !isBusy}
-    <Section title={t("server.advice")} isFlush>
+    <Section title={t("server.advice")} icon="info" isFlush>
       <ul class="rows">
-        {#each advice as one, i (i)}
-          <li class="row">
-            <p class="row-main">{words.problem(one)}</p>
-            {#if one.code === "advice-bbr"}<button class="button secondary" type="button" disabled={improving.busy} aria-busy={isImproving(one.code)} onclick={() => improve(one.code)}>{#if isImproving(one.code)}<Icon name="loader" />{/if}{t("server.bbr")}</button>{/if}
-          </li>
-        {/each}
+        {#each advice as one, i (i)}<li class="row"><Mark icon="info" /><p class="row-main"><span>{words.problem(one)}</span>{#each words.checks(one) as c (c)}<span class="row-note">{c}</span>{/each}</p>{#if one.code === "advice-bbr"}<button class="button secondary" type="button" disabled={improving.busy} aria-busy={isImproving(one.code)} onclick={() => improve(one.code)}>{#if isImproving(one.code)}<Icon name="loader" />{/if}{t("server.bbr")}</button>{/if}</li>{/each}
       </ul>
     </Section>
   {/if}
-
-  <Section title={t("server.about")} actions={edit}>
-    <dl class="facts">
-      <div><dt>{t("server.address")}</dt><dd>{server.address}</dd></div>
-      <div><dt>SSH</dt><dd>{server.ssh}</dd></div>
-      {#if look?.os}<div><dt>{t("server.system")}</dt><dd>{look.os}</dd></div>{/if}
-      {#if look?.xray}<div><dt>Xray</dt><dd>{look.xray}</dd></div>{/if}
-      {#if look?.os}<div><dt>BBR</dt><dd>{t(look.bbr ? "on" : "off")}</dd></div>{/if}
-      {#if look}<div><dt>{t("server.checked")}</dt><dd>{words.moment(look.at)}</dd></div>{/if}
-    </dl>
-  </Section>
   <Problems list={checking.problems} level="warning" />
-  <Section title={t("fine.title")} actions={openFine}>{#if server.fine}<pre class="mono small fine-text">{server.fine.trimEnd()}</pre>{:else}<p class="muted">{t("fine.none")}</p>{/if}</Section>
-  <div class="actions"><button class="button danger" type="button" disabled={isBusy} onclick={() => { code = ""; isGone = false; removing.problems = []; isRemoveOpen = true; }}>{t("server.remove")}</button></div>
+  {#if server.fine}<Section title={t("fine.label")} icon="sliders"><pre class="mono small fine-text">{server.fine.trimEnd()}</pre></Section>{/if}
 </Page>
 
-<Dialog bind:open={isFineOpen} title={t("fine.title")} isWide>
+<Dialog bind:open={isFineOpen} title={t("fine.label")} isWide>
   <form class="form" onsubmit={saveFine} novalidate>
     <FineField bind:value={fine} kind="server" />
     <Problems list={editing.problems} />
@@ -248,11 +260,11 @@
 <PlanDialog {server} bind:open={isPlanOpen} />
 <EntryDialog {server} {entry} bind:open={isEntryOpen} />
 
-<Dialog bind:open={isEditOpen} title={t("server.about")}>
+<Dialog bind:open={isEditOpen} title={server.name}>
   <form class="form" onsubmit={saveEdit} novalidate>
     <Field label={t("server.name")}>{#snippet children(field)}<input class="input" maxlength="60" {...field} bind:value={form.name} />{/snippet}</Field>
-    <Field label={t("server.address")} hint={t("server.addressHint")}>{#snippet children(field)}<input class="input" autocapitalize="off" spellcheck="false" {...field} bind:value={form.address} />{/snippet}</Field>
-    <Field label="SSH" hint={t("server.sshHint")}>{#snippet children(field)}<input class="input" autocapitalize="off" spellcheck="false" {...field} bind:value={form.ssh} />{/snippet}</Field>
+    <Field label={t("server.address")} info={t("server.addressHint")}>{#snippet children(field)}<input class="input mono" autocapitalize="off" spellcheck="false" {...field} bind:value={form.address} />{/snippet}</Field>
+    <Field label="SSH">{#snippet children(field)}<input class="input mono" autocapitalize="off" spellcheck="false" placeholder="root@203.0.113.10:22" {...field} bind:value={form.ssh} />{/snippet}</Field>
     <Problems list={editing.problems} />
     <Submit task={editing} text={t("save")} oncancel={() => (isEditOpen = false)} />
   </form>
@@ -270,7 +282,7 @@
   <form class="form" onsubmit={remove} novalidate>
     <p>{t("server.removeAbout")}</p>
     <label class="check-line"><input class="check" type="checkbox" bind:checked={isGone} /><span>{t("server.gone")}<span class="muted small">{t("server.goneAbout")}</span></span></label>
-    <Field label={t("code.label")}>{#snippet children(field)}<input class="input mono code" autocomplete="one-time-code" {...field} bind:value={code} />{/snippet}</Field>
+    <ProofField bind:value={code} />
     <Problems list={removing.problems} />
     <Submit task={removing} text={t("server.remove")} isDanger oncancel={() => (isRemoveOpen = false)} />
   </form>

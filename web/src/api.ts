@@ -18,8 +18,10 @@ export interface Commands {
 }
 
 export interface Session {
-  stage: "new" | "login" | "app" | "in";
+  stage: "new" | "login" | "in";
   needsCode: boolean;
+  byProxy: boolean;
+  proof: "" | "code" | "password";
   language: string;
   clock: number;
   demo: boolean;
@@ -31,20 +33,6 @@ export interface SetPassword {
   code: string;
   password: string;
   language: string;
-}
-
-export interface QR {
-  size: number;
-  path: string;
-}
-
-export interface AppSetup {
-  secret: string;
-  qr: QR;
-}
-
-export interface Code {
-  code: string;
 }
 
 export interface Login {
@@ -403,6 +391,11 @@ export interface ProfileEdit {
   routes?: string[];
 }
 
+export interface QR {
+  size: number;
+  path: string;
+}
+
 export interface Store {
   system: "android" | "iphone";
   app: string;
@@ -412,6 +405,9 @@ export interface Store {
 
 export interface Link {
   title: string;
+  route: string;
+  server: string;
+  port: number;
   protocol: string;
   text: string;
   qr: QR | null;
@@ -465,6 +461,15 @@ export interface Settings {
 export interface NewPassword {
   current: string;
   password: string;
+  code: string;
+}
+
+export interface AppSetup {
+  secret: string;
+  qr: QR;
+}
+
+export interface Code {
   code: string;
 }
 
@@ -546,8 +551,6 @@ export interface Event {
 export interface Calls {
   "GET /session": { in: null; out: Session };
   "POST /setup/password": { in: SetPassword; out: Session };
-  "GET /setup/app": { in: null; out: AppSetup };
-  "POST /setup/app": { in: Code; out: Session };
   "POST /login": { in: Login; out: Session };
   "POST /logout": { in: null; out: null };
   "GET /state": { in: null; out: State };
@@ -596,6 +599,9 @@ export interface Calls {
   "GET /profiles/{id}/arrived": { in: null; out: Arrived };
   "GET /settings": { in: null; out: Settings };
   "POST /settings/password": { in: NewPassword; out: null };
+  "GET /settings/app": { in: null; out: AppSetup };
+  "POST /settings/app": { in: Code; out: Session };
+  "POST /settings/app/off": { in: Code; out: Session };
   "POST /settings/spare-codes": { in: Code; out: SpareCodes };
   "POST /settings/language": { in: Language; out: null };
   "POST /settings/log-out": { in: SessionID; out: null };

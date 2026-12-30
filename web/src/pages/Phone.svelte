@@ -10,6 +10,7 @@
   import Qr from "../parts/Qr.svelte";
   import Section from "../parts/Section.svelte";
   import Segmented from "../parts/Segmented.svelte";
+  import { session } from "../session.svelte.ts";
   import { Task } from "../task.svelte.ts";
   import { t } from "../words.svelte.ts";
   import PhoneFile from "./PhoneFile.svelte";
@@ -68,19 +69,21 @@
     {#if isIn}
       <div class="actions">
         <a class="button secondary" href="/access">{t("phone.others")}</a>
-        <a class="button secondary" href="/settings#spare">{t("phone.spare")}</a>
+        {#if session.now?.proof === "code"}<a class="button secondary" href="/settings#spare">{t("phone.spare")}</a>{/if}
       </div>
     {/if}
   </section>
   {#if link}
     <div class="choices">
       <Segmented label={t("phone.which")} options={[{ value: "android", label: "Android" }, { value: "iphone", label: "iPhone" }]} value={system} onchange={(v) => (system = v)} />
-      {#if links.length > 1}<Segmented label={t("entry.protocol")} options={links.map((l) => ({ value: l.title, label: nameOf(l) }))} value={link.title} onchange={(v) => (title = v)} />{/if}
+      {#if links.length > 3}
+        <select class="input select" aria-label={t("entry.protocol")} bind:value={() => link.title, (v) => (title = v)}>{#each links as l (l.title)}<option value={l.title}>{nameOf(l)}</option>{/each}</select>
+      {:else if links.length > 1}<Segmented label={t("entry.protocol")} options={links.map((l) => ({ value: l.title, label: nameOf(l) }))} value={link.title} onchange={(v) => (title = v)} />{/if}
     </div>
     {#if store && !store.url}
-      <Section title={t("phone.install", { app: store.app })}><p>{t("phone.byFile", { app: store.app })}</p></Section>
+      <Section title={t("phone.install", { app: store.app })} icon="download"><p>{t("phone.byFile", { app: store.app })}</p></Section>
     {:else if store?.qr}
-      <Section title={t("phone.install", { app: store.app })}>
+      <Section title={t("phone.install", { app: store.app })} icon="download">
         <div class="link-block">
           <Qr code={store.qr} label={t("phone.installQr", { app: store.app })} isSmall />
           <div class="stack">
@@ -91,7 +94,7 @@
         </div>
       </Section>
     {/if}
-    <Section title={t("phone.add")}>
+    <Section title={t("phone.add")} icon="qr">
       {#if link.qr}
         <div class="link-block">
           <Qr code={link.qr} label={t("access.qr")} />
@@ -105,7 +108,7 @@
       {#if system === "android" && fleet.protocol(link.protocol)?.tellsList}<p class="muted small after">{t(!link.file && all.some((l) => l.file) ? "phone.wholeBut" : "phone.whole")}</p>{/if}
     </Section>
     {#if !isIn}
-      <Section title={t("phone.turnOn")}>
+      <Section title={t("phone.turnOn")} icon="power">
         <div class="stack">
           <p>{t("phone.stuck")}</p>
           <ul class="hints"><li>{t("phone.stuckOn")}</li><li>{t("phone.stuckPorts")}</li><li>{t("phone.stuckNetwork")}</li><li>{t("phone.stuckOther")}</li></ul>

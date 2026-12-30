@@ -25,7 +25,7 @@ In the browser:
                                        [--demo to look around with made-up servers]
   hopium code                          its address and the one-time code of a new panel
   hopium reset-password                when the password is lost
-  hopium reset-code                    when the phone with the codes is lost
+  hopium reset-code                    turn codes off when the phone with them is lost
 
 Start in the terminal:
   hopium init                          make hopium.yaml and the secrets in this folder
@@ -191,7 +191,7 @@ func run(ctx context.Context, args []string) error {
 		{"serve", 0, 0, func() error { return t.serve(ctx, x.demo) }},
 		{"code", 0, 0, func() error { return t.code(ctx) }},
 		{"reset-password", 0, 0, func() error { return t.resetPassword(a.In) }},
-		{"reset-code", 0, 0, func() error { return t.resetCode(a.In) }},
+		{"reset-code", 0, 0, func() error { return t.resetCode() }},
 		{"init", 0, 0, a.Init},
 		{"check", 0, 0, a.Check},
 		{"plan", 0, 1, func() error { return a.Plan(ctx, names[0]) }},

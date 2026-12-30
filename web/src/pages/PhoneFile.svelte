@@ -4,6 +4,7 @@
   import { call } from "../call.ts";
   import { fleet } from "../fleet.svelte.ts";
   import Icon from "../parts/Icon.svelte";
+  import Info from "../parts/Info.svelte";
   import Problems from "../parts/Problems.svelte";
   import Qr from "../parts/Qr.svelte";
   import { Task } from "../task.svelte.ts";
@@ -32,20 +33,19 @@
 </script>
 
 <div class="form">
-  <p>{t("file.about", { count: phones.length })}</p>
   <div class="actions">
     {#each phones as n (n)}
       <button class="button secondary" type="button" aria-pressed={phone === n} disabled={task.busy} onclick={() => give(n)}>{t("file.phone", { number: n })}{#if profile.phonesGiven.includes(n)}<span class="tag">{t("file.given")}</span>{/if}</button>
     {/each}
+    <Info text={t("file.about")} />
   </div>
   <Problems list={task.problems} />
   {#if file?.qr}
     <div class="link-block">
       <Qr code={file.qr} label={t("access.qr")} />
       <div class="stack">
-        <p>{t("file.scan", { apps: (fleet.protocol(link.protocol)?.apps ?? []).join(" / ") })}</p>
+        <div class="chips"><span class="muted small">{t("access.scan")}</span>{#each fleet.protocol(link.protocol)?.apps ?? [] as a (a)}<span class="chip">{a}</span>{/each}</div>
         <button class="button secondary" type="button" onclick={download}><Icon name="download" />{t("file.download")}</button>
-        <p class="muted small">{t("file.one")}</p>
       </div>
     </div>
   {/if}
