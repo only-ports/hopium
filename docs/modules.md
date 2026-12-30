@@ -20,7 +20,11 @@ title: VLESS
 about: One or two sentences for people.
 runs: xray          # or gate
 network: tcp        # or udp
+also:               # optional: it listens on the same port of the other network too, but works without it
+  network: udp
+  field: http3      # the flag that turns this off
 port: 443           # offered first
+edition: 2          # of the protocol itself, optional. When it changes, the owner reads that old apps need an update
 links: 1            # other servers can come in through it, the highest number is taken first
 phones: 3           # only when every phone needs a key of its own, at most 6
 apps: [v2rayNG]
@@ -41,6 +45,8 @@ A field of the type `site` is opened from the server before applying: it needs T
 long. `checked: false` turns this off.
 
 `xray` puts the entry into Xray. `gate` works only for protocols that the gate of Hopium has code for, now they are Placebo and AmneziaWG.
+
+With `also` an entry gives way when another one has the port in that network: `.Also` is false then.
 
 With `phones` a profile gets as many keys as that, and `link.txt` is the text of a file and not a link.
 
@@ -63,6 +69,7 @@ Keys are made from the seed, the ids and the revision, so they are never stored 
 |---|---|
 | `.Fields.site` | everywhere |
 | `.Entry.short_id`, `.Entry.reality.public` | everywhere |
+| `.Also`, whether the second network is on | everywhere |
 | `.Profile.id` | `profile.json`, `link.txt` |
 | `.Address`, the address of a phone in the tunnel, only with `phones` | `profile.json`, `link.txt` |
 | `.Host`, `.Port`, `.Title` | `link.txt` |

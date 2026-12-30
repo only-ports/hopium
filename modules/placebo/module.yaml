@@ -1,9 +1,11 @@
 version: 1
 title: Placebo
-about: Placebo looks like a browser that visits an ordinary site. It opens new sites faster than the others.
+about: Placebo looks like a browser that visits an ordinary site. It opens new sites faster than the others, and calls stay clear next to a download.
 runs: gate
 network: tcp
+also: {network: udp, field: http3}
 port: 8443
+edition: 2
 links: 1
 apps: [Placebo]
 fields:
@@ -22,6 +24,11 @@ fields:
     default: auto
     advanced: true
     hint: the browser that apps look like
+  http3:
+    type: flag
+    default: "true"
+    advanced: true
+    hint: true or false, whether it also listens for HTTP/3 on the same port of UDP
 keys:
   entry: {certificate: p256}
   profile: {key: secret}

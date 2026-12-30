@@ -79,7 +79,7 @@ func config(t *testing.T, text, id string) *Config {
 
 func TestRender(t *testing.T) {
 	c := config(t, small, "one")
-	if !slices.Equal(c.Ports, []Port{{"tcp", 443}, {"tcp", 8443}}) || !slices.Equal(c.Sites, []string{"www.example.com"}) {
+	if !slices.Equal(c.Ports, []Port{{"tcp", 443}, {"tcp", 8443}, {"udp", 8443}}) || !slices.Equal(c.Sites, []string{"www.example.com"}) {
 		t.Error(c.Ports, c.Sites)
 	}
 	var x struct {
@@ -196,6 +196,7 @@ func TestPlan(t *testing.T) {
 		{"new keys", "number: 1}\n  boris", "number: 1, revision: 2}\n  boris", nil, "~ profile Anna: new keys, the old link stops working"},
 		{"another date", "2027-03-01", "2027-04-01", nil, "~ profile Boris: until 2027-04-01"},
 		{"another port", "port: 8443", "port: 8444", []string{gateUnit}, "~ entry placebo on port 8444: it was on port 8443, links change"},
+		{"no HTTP/3", "port: 8443", "port: 8443, http3: false", []string{gateUnit}, "~ entry placebo on port 8443: HTTP/3 turns off, links change"},
 		{"an entry goes", "      fast: {protocol: placebo, port: 8443}\n", "", []string{xrayUnit, gateUnit}, "- entry placebo on port 8443"},
 		{"another site", "www.example.com", "www.example.net", []string{xrayUnit}, "~ entry vless on port 443: it was fingerprint=chrome site=www.example.com, links change"},
 	} {
@@ -223,6 +224,13 @@ func TestPlan(t *testing.T) {
 	s.Listeners = []Listener{{Port: Port{"tcp", 443}, Program: "xray", pids: []string{"10"}}}
 	if p := plan(t, s, small); !p.Empty() {
 		t.Error("its own port is not taken")
+	}
+	s.Listeners = append(s.Listeners, Listener{Port: Port{"udp", 8443}, Program: "caddy", pids: []string{"98"}})
+	if _, err := Make(read(t, small).Node("one"), s, Wanted{Config: config(t, small, "one")}); problem.Code(err) != "http3-port-taken" {
+		t.Error(err)
+	}
+	if p := plan(t, s, strings.Replace(small, "port: 8443", "port: 8443, http3: false", 1)); len(p.Changes) != 1 {
+		t.Error("without HTTP/3 the port of UDP is not needed:", lines(p))
 	}
 	s.Listeners[0].pids = []string{"99"}
 	_, err := Make(read(t, small).Node("one"), s, Wanted{Config: config(t, small, "one")})

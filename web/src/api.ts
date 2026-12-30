@@ -54,8 +54,9 @@ export interface Login {
 
 export interface Check {
   at: number;
-  state: "works" | "silent" | "freezes" | "unknown";
+  state: "works" | "silent" | "freezes" | "unknown" | "old";
   milliseconds: number;
+  noHttp3: boolean;
 }
 
 export interface Entry {
@@ -204,6 +205,8 @@ export interface Protocol {
   id: string;
   title: string;
   network: string;
+  also: string;
+  alsoField: string;
   port: number;
   phones: number;
   apps: string[];

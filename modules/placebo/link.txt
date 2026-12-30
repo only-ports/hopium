@@ -1,1 +1,1 @@
-placebo://{{.Profile.key}}@{{.Host}}:{{.Port}}?sni={{if .Fields.domain}}{{query .Fields.domain}}{{else}}{{query .Fields.server_name}}{{end}}&pin={{.Entry.certificate.pin}}{{if ne .Fields.fingerprint "auto"}}&fp={{.Fields.fingerprint}}{{end}}#{{path .Title}}
+placebo://{{.Profile.key}}@{{.Host}}:{{.Port}}?sni={{if .Fields.domain}}{{query .Fields.domain}}{{else}}{{query .Fields.server_name}}{{end}}&pin={{.Entry.certificate.pin}}{{if .Also}}&h3={{query (printf "%s:%d" .Host .Port)}}{{end}}{{if ne .Fields.fingerprint "auto"}}&fp={{.Fields.fingerprint}}{{end}}#{{path .Title}}

@@ -258,7 +258,7 @@ func (a *App) advise(ctx context.Context, v *visit) []*problem.Error {
 	silent = make([]*problem.Error, len(v.config.Ports))
 	for i, p := range v.config.Ports {
 		switch {
-		case slices.Contains(closed, p):
+		case slices.Contains(closed, p) || slices.Contains(v.config.Also, p):
 		case p.Network == "udp":
 			silent[i] = problem.New("advice-udp", "port", p.Port)
 		default:
@@ -271,10 +271,18 @@ func (a *App) advise(ctx context.Context, v *visit) []*problem.Error {
 	}
 	entries := v.node.Active()
 	names = make([]*problem.Error, len(entries))
+	fast := make([]*problem.Error, len(entries))
 	for i, plain := range entries {
 		e, err := a.mods.Bind(a.seed, v.node, plain)
 		if err != nil {
 			continue // it has just worked for the config
+		}
+		if also := (node.Port{Network: e.Module.Also.Network, Port: e.Port}); e.Also && !slices.Contains(closed, also) {
+			wait.Go(func() {
+				if link, err := e.CheckLink(); err == nil && !a.HTTP3(ctx, link) {
+					fast[i] = problem.New("advice-http3", "protocol", e.Module.Title, "port", e.Port)
+				}
+			})
 		}
 		wait.Go(func() {
 			for _, site := range e.Sites() {
@@ -293,7 +301,7 @@ func (a *App) advise(ctx context.Context, v *visit) []*problem.Error {
 		}
 		out = append(out, problem.New("advice-firewall", "firewall", v.state.Firewall, "ports", strings.Join(ports, ", ")))
 	}
-	out = append(append(out, silent...), names...)
+	out = append(append(append(out, silent...), names...), fast...)
 	if v.state.Congestion != "" && v.state.Congestion != "bbr" {
 		out = append(out, problem.New("advice-bbr"))
 	}
@@ -657,7 +665,7 @@ func (a *App) EditEntry(ctx context.Context, server, entry string, x EntryEdit) 
 			e.Delete("nodes", n.ID, "entries", old.ID, name)
 			continue
 		}
-		e.Set(value, "nodes", n.ID, "entries", old.ID, name)
+		e.Set(a.mods[old.Protocol].Fields[name].Plain(value), "nodes", n.ID, "entries", old.ID, name)
 	}
 	if x.Links != nil {
 		for _, other := range n.Entries { // only one of them

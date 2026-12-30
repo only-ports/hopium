@@ -75,6 +75,7 @@ site-old-tls: 'The site {site} has no TLS 1.3. Choose another one.'
 site-long: 'The certificate of {site} is too long, {size} bytes, and REALITY can do {limit}. Choose another site.'
 node-no-systemd: '{node}: {os} has no systemd, Hopium can not work there.'
 port-taken: '{node}: port {port}/{network} belongs to {program}. Hopium does not touch other programs, choose another port.'
+http3-port-taken: '{node}: port {port}/{network} belongs to {program}, and HTTP/3 needs it. Choose another port or turn HTTP/3 off.'
 node-busy: '{node}: somebody else is applying changes right now.'
 node-changed: '{node}: {path} has changed since the plan was made. Nothing was done, make a new plan.'
 config-refused: '{node}: the new settings were refused before anything was touched: {detail}'
@@ -110,6 +111,9 @@ plan-keys: of profiles
 plan-port: 'it was on port {port}, links change'
 plan-entry-keys: 'new keys, links change'
 plan-entry-settings: 'it was {settings}, links change'
+plan-entry-edition: 'edition {edition} of the protocol, older apps have to be updated'
+plan-http3-on: 'HTTP/3 turns on, links change'
+plan-http3-off: 'HTTP/3 turns off, links change'
 plan-profile-keys: 'new keys, the old link stops working'
 plan-way: 'it goes {way}'
 plan-way-here: it leaves here
@@ -123,6 +127,7 @@ plan-name: it was called {name}
 
 # What only the owner can change on a server.
 advice-udp: Port {port}/udp can not be checked from here. If a phone does not connect, open it in the firewall of the server and in the control panel of the hoster.
+advice-http3: 'HTTP/3 does not get through on port {port}. Open {port}/udp in the control panel of the hoster. {protocol} works without it too, only slower where packets are lost.'
 advice-port: Port {port} does not answer from here. Open {port}/tcp in the firewall of the server and in the control panel of the hoster.
 advice-firewall: The firewall of the server, {firewall}, does not let {ports} through.
 advice-name: 'Your network does not let the name {site} through to this server, so {protocol} on port {port} will not work from here. Take another site for it, links change with it. Less famous ones work more often, for example {sites}.'

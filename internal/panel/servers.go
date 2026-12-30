@@ -119,7 +119,7 @@ func (p *Panel) everything() (api.State, error) {
 }
 
 func toProtocol(m *module.Module) api.Protocol {
-	out := api.Protocol{ID: m.ID, Title: m.Title, Network: m.Network, Port: m.Port, Phones: m.Phones, Apps: m.Apps, Fields: map[string]api.Field{}, TellsList: m.Runs == module.Gate, Links: m.Links > 0}
+	out := api.Protocol{ID: m.ID, Title: m.Title, Network: m.Network, Also: m.Also.Network, AlsoField: m.Also.Field, Port: m.Port, Phones: m.Phones, Apps: m.Apps, Fields: map[string]api.Field{}, TellsList: m.Runs == module.Gate, Links: m.Links > 0}
 	for name, f := range m.Fields {
 		out.Fields[name] = api.Field{Type: f.Type, Options: f.Options, Default: f.Default, Advanced: f.Advanced}
 	}

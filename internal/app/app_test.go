@@ -248,6 +248,27 @@ func TestAddServer(t *testing.T) {
 	if text := out.String(); !strings.Contains(text, "Placebo on port 8443, Placebo on port 2053, AmneziaWG on port 443.") {
 		t.Error(text)
 	}
+	// With a domain Placebo has to stand on 443, so AmneziaWG leaves it the whole port. An owner who wants both there gets them.
+	for port, want := range map[int]string{0: "Placebo on port 443, AmneziaWG on port 8443.", 443: "Placebo on port 443, AmneziaWG on port 443."} {
+		a, out := begin(t, "")
+		a.Connect = func(context.Context, *fleet.Node) (remote.Machine, error) {
+			return bare{"OS Debian\nSYSTEMD yes\nARCH x86_64\n"}, nil
+		}
+		_, err := a.AddServer(t.Context(), NewServer{Name: "Oslo", Address: "203.0.113.20", Entries: []NewEntry{{Protocol: "placebo", Port: 443}, {Protocol: "amneziawg", Port: port}}})
+		if err != nil || !strings.Contains(out.String(), want) {
+			t.Error(err, out)
+		}
+	}
+	a, _ = begin(t, "")
+	a.Connect = func(context.Context, *fleet.Node) (remote.Machine, error) {
+		return bare{"OS Debian\nSYSTEMD yes\nARCH x86_64\nLISTEN udp 443 0.0.0.0:443 users:((\"caddy\",pid=9,fd=3))\n"}, nil
+	}
+	if _, err := a.AddServer(t.Context(), NewServer{Name: "Oslo", Address: "203.0.113.20", Entries: []NewEntry{{Protocol: "placebo", Port: 443, Fields: map[string]string{"http3": "true"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if text := file(t, a); !strings.Contains(text, "http3: false") {
+		t.Error("HTTP/3 on the port of another program:", text)
+	}
 }
 
 func TestRemoveLostServer(t *testing.T) {

@@ -87,6 +87,18 @@ On a port other than 443 a stranger names the port in the request, and some site
 Check your site with `curl -I -H "Host: www.example.com:8443" https://www.example.com/`: the answer has to be the same as
 without the header.
 
+## Placebo and HTTP/3
+
+An entry of Placebo listens on its port for TCP and for UDP. Small things go by HTTP/3 over UDP and big downloads by HTTP/2 over
+TCP, the app chooses by itself. Open both in the firewall of the server and in the control panel of the hoster. Where UDP does not
+get through, everything goes by HTTP/2 after a third of a second: it works, only sites open slower where packets are lost.
+
+- AmneziaWG on the same number of a port needs UDP for itself, so Placebo goes without HTTP/3 there. Hopium chooses ports for
+  new entries so that this does not happen. If you have both on one port, move one of them.
+- `http3: false` at an entry in `hopium.yaml` turns HTTP/3 off.
+- A new version of the protocol comes with a new version of Hopium. Before you apply it, the plan says that older apps have to
+  be updated: until then they go on through entries of other protocols, if there are any.
+
 ## AmneziaWG
 
 It needs no module of the kernel and no rules of a firewall: the gate takes the packets apart itself and gives the

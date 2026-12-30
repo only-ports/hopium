@@ -3,7 +3,7 @@
   import { untrack } from "svelte";
   import type { Entry, Offer, Server } from "../api.ts";
   import { call } from "../call.ts";
-  import { fleet } from "../fleet.svelte.ts";
+  import { fleet, hasAlso, losersOf, rivalOf } from "../fleet.svelte.ts";
   import Callout from "../parts/Callout.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import Field from "../parts/Field.svelte";
@@ -36,6 +36,10 @@
     const isTaken = server.entries.some((e) => e !== entry && e.port === Number(port) && fleet.protocol(e.protocol)?.network === info?.network);
     return isTaken ? t("entry.samePort") : "";
   });
+  const rival = $derived(hasAlso(protocol, fields) ? rivalOf(server, protocol, Number(port), entry) : undefined);
+  const losers = $derived(losersOf(server, protocol, Number(port), entry));
+  const titleOf = (e: Entry) => fleet.protocol(e.protocol)?.title ?? e.protocol;
+  const portNote = $derived(rival ? t("entry.gives", { port, name: titleOf(rival) }) : losers.length ? t("entry.takes", { name: titleOf(losers[0]) }) : "");
   const noSite = $derived("site" in fields && !fields.site.trim() ? t("entry.noSite") : "");
 
   function take(id: string) {
@@ -104,7 +108,7 @@
           {#snippet children(field)}<select class="input select" {...field} bind:value={() => protocol, take}>{#each fleet.state?.protocols ?? [] as p (p.id)}<option value={p.id}>{p.title}</option>{/each}</select>{/snippet}
         </Field>
       {/if}
-      <Field label={t("entry.portOf", { network: info.network.toUpperCase() })} error={isTried ? badPort : ""}>
+      <Field label={t("entry.portOf", { network: info.network.toUpperCase() })} hint={portNote} error={isTried ? badPort : ""}>
         {#snippet children(field)}<input class="input port" inputmode="numeric" maxlength="5" {...field} bind:value={port} />{/snippet}
       </Field>
       {#each main as name (name)}{@render setting(name)}{/each}

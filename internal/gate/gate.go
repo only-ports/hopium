@@ -14,10 +14,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"time"
 
 	"github.com/only-ports/hopium/internal/gateconfig"
 )
+
+// leaveWithin is how long entries may take to say goodbye.
+const leaveWithin = 2 * time.Second
 
 // server is a running entry.
 type server interface {
@@ -101,11 +105,22 @@ func Run(ctx context.Context, p Paths, reload <-chan os.Signal) error {
 		return err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	errs := make(chan error, len(servers))
+	var wait sync.WaitGroup
 	for _, s := range servers {
-		go func() { errs <- s.serve(ctx) }()
+		wait.Go(func() { errs <- s.serve(ctx) })
 	}
+	defer func() {
+		cancel()
+		// The kernel tells clients that a connection of TCP is over. Over UDP the entries do it, otherwise phones would
+		// wait for seconds after every restart.
+		closed := make(chan struct{})
+		go func() { wait.Wait(); close(closed) }()
+		select {
+		case <-closed:
+		case <-time.After(leaveWithin):
+		}
+	}()
 	p.say(sum)
 	// Whose time has come while Xray was running. Those who came too late are already left out at its start.
 	next := time.NewTimer(0)

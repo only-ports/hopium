@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -148,8 +149,16 @@ func TestPlaceboLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	key, err := placebo.ParseKey(user["key"].(string))
-	if err != nil || key != c.Key || c.Pin == (placebo.Pin{}) || c.Browser != "firefox" || c.Addresses[0] != "203.0.113.10:8443" {
-		t.Errorf("%v %v", c.Addresses, err)
+	if err != nil || key != c.Key || c.Pin == (placebo.Pin{}) || c.Browser != "firefox" || c.Addresses[0] != "203.0.113.10:8443" ||
+		!slices.Equal(c.QUIC, c.Addresses) {
+		t.Errorf("%v %v %v", c.Addresses, c.QUIC, err)
+	}
+	for _, entries := range []string{"a: {protocol: placebo, port: 443, http3: false}", "a: {protocol: placebo, port: 443}\n      b: {protocol: amneziawg, port: 443}"} {
+		e, u := bind(t, entries)
+		config, err := e.Config()
+		if link, _ := e.Link(u, 0, "Home"); err != nil || config["http3"] != false || strings.Contains(link, "h3=") {
+			t.Error("HTTP/3 on a port that is not free:", config["http3"], err)
+		}
 	}
 }
 
@@ -203,11 +212,19 @@ func TestAmneziaWGFile(t *testing.T) {
 	}
 }
 
+// Apps that speak an older version stop working, so the owner is told before applying.
+func TestPlaceboEdition(t *testing.T) {
+	if e, _ := bind(t, "a: {protocol: placebo, port: 8443}"); e.Module.Edition != placebo.Version {
+		t.Errorf("the library speaks version %d, module.yaml names edition %d", placebo.Version, e.Module.Edition)
+	}
+}
+
 func TestIPv6Link(t *testing.T) {
 	e, u := bind(t, "a: {protocol: placebo, port: 8443}")
 	e.node.Address = "2001:db8::1"
-	if link, _ := e.Link(u, 0, "x"); !strings.Contains(link, "@[2001:db8::1]:8443") {
-		t.Error(link)
+	link, _ := e.Link(u, 0, "x")
+	if l, err := placebo.ParseLink(link); err != nil || l.Addresses[0] != "[2001:db8::1]:8443" || l.QUIC[0] != l.Addresses[0] {
+		t.Error(link, err)
 	}
 }
 
@@ -228,6 +245,7 @@ func TestLoad(t *testing.T) {
 		"format":        strings.Replace(about, "version: 1", "version: 2", 1),
 		"unknown field": about + "color: red\n",
 		"program":       strings.Replace(about, "runs: xray", "runs: rm", 1),
+		"also":          about + "also: {network: tcp, field: site}\n",
 		"network":       strings.Replace(about, "network: tcp", "network: sctp", 1),
 		"default":       strings.Replace(about, "default: chrome", "default: lynx", 1),
 		"reserved":      strings.Replace(about, "  site:", "  port:", 1),

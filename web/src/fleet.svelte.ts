@@ -61,6 +61,24 @@ export type Health = { level: "good" | "warning" | "danger" | "off"; text: Key }
 /** Phones of the network where the panel stands do not get through. */
 export const isBad = (e: Entry) => e.check?.state === "silent" || e.check?.state === "freezes";
 
+/** The entry that has the port in the second network of a protocol, so it goes without HTTP/3 there. */
+export function rivalOf(server: Server, protocol: string, port: number, self?: Entry): Entry | undefined {
+  const also = fleet.protocol(protocol)?.also;
+  return also ? server.entries.find((e) => e.id !== self?.id && e.port === port && fleet.protocol(e.protocol)?.network === also) : undefined;
+}
+
+/** The entries that lose HTTP/3 when this protocol takes the port. */
+export function losersOf(server: Server, protocol: string, port: number, self?: Entry): Entry[] {
+  const network = fleet.protocol(protocol)?.network;
+  return server.entries.filter((e) => e.id !== self?.id && e.port === port && fleet.protocol(e.protocol)?.also === network && hasAlso(e.protocol, e.fields));
+}
+
+/** Whether the owner wants HTTP/3. */
+export function hasAlso(protocol: string, fields: Record<string, string>): boolean {
+  const info = fleet.protocol(protocol);
+  return !!info?.also && fields[info.alsoField] === "true";
+}
+
 /** What a server is like, in one word. */
 export function healthOf({ job, look, entries }: Server, isLooking = false): Health {
   if (job?.state === "running") return { level: "off", text: job.kind === "remove" ? "health.removing" : "health.installing" };

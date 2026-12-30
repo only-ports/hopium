@@ -68,6 +68,7 @@ func New(pace time.Duration) *World {
 func (w *World) Use(a *app.App) {
 	a.Connect, a.Dial = w.connect, w.dial
 	a.Lookup = w.lookup
+	a.HTTP3 = func(context.Context, string) bool { return true }
 	a.Data = func(ctx context.Context, _, name string) ([]byte, error) { return lists[name], nil }
 	a.Programs = func(ctx context.Context, arch string) (xray, gate []byte, err error) {
 		return []byte("xray"), []byte("gate"), wait(ctx, 2*w.Pace)

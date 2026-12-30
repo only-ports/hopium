@@ -30,6 +30,15 @@ type upstream struct {
 	greeted bool
 }
 
+// Socket tells Placebo that it may read from Xray directly: after the header and what has come together with it.
+func (u *upstream) Socket() net.Conn {
+	if !u.greeted || u.r != nil && u.r.Buffered() > 0 {
+		return nil
+	}
+	u.r = nil
+	return u.UnixConn
+}
+
 // dial asks the Xray behind a socket to connect a profile to the target. The account is a user of
 // VLESS there. SOCKS would do for TCP, but in it Xray does not know whose a datagram is.
 func dial(ctx context.Context, socket, account string, command byte, target string) (*upstream, error) {
@@ -88,6 +97,9 @@ func (u *upstream) Read(p []byte) (int, error) {
 		}
 		u.greeted = true
 	}
+	if u.r == nil {
+		return u.UnixConn.Read(p)
+	}
 	return u.r.Read(p)
 }
 
@@ -99,6 +111,9 @@ func (u *upstream) WriteTo(w io.Writer) (int64, error) { return io.Copy(w, struc
 
 // datagrams keeps the borders of packets in the stream of an upstream.
 type datagrams struct{ *upstream }
+
+// Socket hides the one of the upstream: borders have to be found first.
+func (d datagrams) Socket() net.Conn { return nil }
 
 func (d datagrams) Write(p []byte) (int, error) {
 	if len(p) > maxDatagram {

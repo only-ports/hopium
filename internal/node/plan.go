@@ -115,6 +115,9 @@ func Make(n *fleet.Node, s *State, w Wanted) (*Plan, error) {
 			if by == "" {
 				by = "another program"
 			}
+			if slices.Contains(w.Config.Also, port) {
+				return nil, problem.New("http3-port-taken", "node", n.Title(), "port", port.Port, "network", port.Network, "program", by)
+			}
 			return nil, problem.New("port-taken", "node", n.Title(), "port", port.Port, "network", port.Network, "program", by)
 		}
 	}
@@ -235,15 +238,22 @@ func compare(was, now *List) []Change {
 }
 
 func alteredEntry(a, b ListEntry) []*problem.Error {
+	var out []*problem.Error
 	switch {
 	case a.Port != b.Port:
-		return about("plan-port", "port", a.Port.Port)
+		out = about("plan-port", "port", a.Port.Port)
 	case a.Revision != b.Revision || a.Protocol != b.Protocol:
-		return about("plan-entry-keys")
+		out = about("plan-entry-keys")
 	case a.Settings != "" && a.Settings != b.Settings:
-		return about("plan-entry-settings", "settings", a.Settings)
+		out = about("plan-entry-settings", "settings", a.Settings)
 	}
-	return nil
+	if a.Edition != b.Edition {
+		out = append(out, problem.New("plan-entry-edition", "edition", b.Edition))
+	}
+	if (a.Also == nil) != (b.Also == nil) {
+		out = append(out, problem.New(map[bool]string{true: "plan-http3-on", false: "plan-http3-off"}[b.Also != nil]))
+	}
+	return out
 }
 
 func alteredRoute(a, b ListRoute) []*problem.Error {

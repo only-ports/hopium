@@ -39,7 +39,9 @@ type Module struct {
 	About   string           `yaml:"about"`
 	Runs    string           `yaml:"runs"`    // Xray or Gate
 	Network string           `yaml:"network"` // tcp or udp
+	Also    Also             `yaml:"also"`
 	Port    int              `yaml:"port"`    // the usual one
+	Edition int              `yaml:"edition"` // of the protocol itself, a new one needs new apps
 	Links   int              `yaml:"links"`   // whether other nodes can come in through it, the highest is taken first
 	Phones  int              `yaml:"phones"`  // how many keys a profile gets when every phone needs its own, and a file with it
 	Apps    []string         `yaml:"apps"`
@@ -50,6 +52,13 @@ type Module struct {
 	} `yaml:"keys"`
 
 	entry, profile, link, outbound *template.Template
+}
+
+// Also is a second network on the same port number, like HTTP/3 next to HTTPS. An entry works without it too, so it
+// gives way when the port belongs to another entry there.
+type Also struct {
+	Network string `yaml:"network"`
+	Field   string `yaml:"field"` // a flag that turns it off
 }
 
 // Field is a setting of an entry that a module asks for.
@@ -126,6 +135,8 @@ func read(from fs.FS, id string) (*Module, error) {
 		return nil, errors.New("runs has to be xray or gate, programs of other people are not supported yet")
 	case m.Network != "tcp" && m.Network != "udp":
 		return nil, errors.New("network has to be tcp or udp")
+	case m.Also != Also{} && (m.Also.Network != "tcp" && m.Also.Network != "udp" || m.Also.Network == m.Network || m.Fields[m.Also.Field].Type != "flag"):
+		return nil, errors.New("also has to name the other network and a field of the type flag")
 	case m.Phones < 0 || m.Phones > keys.MaxPhone:
 		return nil, fmt.Errorf("phones has to be from 1 to %d, or nothing", keys.MaxPhone)
 	}
@@ -151,6 +162,14 @@ func read(from fs.FS, id string) (*Module, error) {
 		}
 	}
 	return m, nil
+}
+
+// Plain returns a value the way a person would write it into the file.
+func (f Field) Plain(value string) any {
+	if f.Type == "flag" && (value == "true" || value == "false") {
+		return value == "true"
+	}
+	return value
 }
 
 func (f Field) check(s string) error {
@@ -229,6 +248,16 @@ func (s Set) Check(f *fleet.Fleet) error {
 	return out.Err()
 }
 
+// Rival returns the active entry of a node that keeps e from its second network, or nil.
+func (s Set) Rival(n *fleet.Node, e *fleet.Entry) *fleet.Entry {
+	for _, x := range n.Active() {
+		if x != e && x.Port == e.Port && s[e.Protocol].Also.Network != "" && s[x.Protocol].Network == s[e.Protocol].Also.Network {
+			return x
+		}
+	}
+	return nil
+}
+
 // Linking returns the entry that other nodes come in through, or nil.
 func (s Set) Linking(n *fleet.Node) *fleet.Entry {
 	var best *fleet.Entry
@@ -268,6 +297,7 @@ type Entry struct {
 	*fleet.Entry
 	Module *Module
 	Fields map[string]string
+	Also   bool // the second network of the protocol is on
 
 	node *fleet.Node
 	seed keys.Seed
@@ -284,6 +314,7 @@ func (s Set) Bind(seed keys.Seed, n *fleet.Node, e *fleet.Entry) (*Entry, error)
 			out.Fields[name] = v.Text
 		}
 	}
+	out.Also = m.Also.Network != "" && out.Fields[m.Also.Field] == "true" && s.Rival(n, e) == nil
 	var err error
 	out.keys, err = makeKeys(seed.Entry(n.ID, e.ID, e.Revision), m.Keys.Entry)
 	return out, err
@@ -305,11 +336,11 @@ func makeKeys(from keys.Scope, wanted map[string]string) (map[string]any, error)
 	return out, nil
 }
 
-// Settings tells the fields in one line.
+// Settings tells the fields in one line, without the one of the second network.
 func (e *Entry) Settings() string {
 	var out []string
 	for _, name := range slices.Sorted(maps.Keys(e.Fields)) {
-		if e.Fields[name] == "" && e.Module.Fields[name].Optional {
+		if e.Fields[name] == "" && e.Module.Fields[name].Optional || name == e.Module.Also.Field {
 			continue
 		}
 		out = append(out, name+"="+e.Fields[name])
@@ -330,7 +361,7 @@ func (e *Entry) Sites() []string {
 
 // Config returns what the template says about the entry itself.
 func (e *Entry) Config() (map[string]any, error) {
-	return e.json(e.Module.entry, map[string]any{"Fields": e.Fields, "Entry": e.keys})
+	return e.json(e.Module.entry, map[string]any{"Fields": e.Fields, "Entry": e.keys, "Also": e.Also})
 }
 
 // Phones are the numbers of phones that have a key of their own. The only one is 0 when all of them share a key.
@@ -380,7 +411,7 @@ func (e *Entry) about(u fleet.Use, phone int) (map[string]any, error) {
 }
 
 func (e *Entry) with(own map[string]any) map[string]any {
-	return map[string]any{"Fields": e.Fields, "Entry": e.keys, "Profile": own}
+	return map[string]any{"Fields": e.Fields, "Entry": e.keys, "Also": e.Also, "Profile": own}
 }
 
 // Between returns both sides of a link between nodes: the account here and the outbound at the node that sends

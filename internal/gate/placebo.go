@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
 	"sync/atomic"
 	"time"
 
@@ -24,6 +23,7 @@ type placeboServer struct {
 	*placebo.Server
 	id    string
 	port  int
+	http3 bool
 	xray  string
 	lists *lists
 
@@ -49,7 +49,8 @@ func newPlacebo(e gateconfig.Entry, xray string, l *lists) (server, error) {
 	if err != nil || !ok || name == "" {
 		return nil, errors.New("a name and the key of a certificate are needed")
 	}
-	s := &placeboServer{id: e.ID, port: e.Port, xray: xray, lists: l}
+	http3, _ := e.Settings["http3"].(bool)
+	s := &placeboServer{id: e.ID, http3: http3, port: e.Port, xray: xray, lists: l}
 	config := placebo.ServerConfig{TLS: &tls.Config{GetCertificate: placebo.SelfSigned(key, name)}, Dial: s.dial}
 	if domain, _ := e.Settings["domain"].(string); domain != "" {
 		s.certificates = newCertificates(domain, key)
@@ -102,12 +103,24 @@ func (s *placeboServer) serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer context.AfterFunc(ctx, func() { s.Close() })()
+	errs := make(chan error, 2)
+	if s.http3 {
+		packets, err := net.ListenPacket("udp", fmt.Sprint(":", s.port))
+		if err != nil {
+			ln.Close()
+			return err
+		}
+		go func() { errs <- s.ServeQUIC(packets) }()
+	}
+	defer s.Close()
 	if s.certificates != nil {
 		go s.certificates.keep(ctx)
 	}
-	if err := s.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+	go func() { errs <- s.Serve(ln) }()
+	select {
+	case err := <-errs:
 		return err
+	case <-ctx.Done():
+		return nil
 	}
-	return nil
 }

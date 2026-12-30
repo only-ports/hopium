@@ -20,6 +20,7 @@ import (
 	"github.com/only-ports/hopium/internal/keys"
 	"github.com/only-ports/hopium/internal/module"
 	"github.com/only-ports/hopium/internal/node"
+	"github.com/only-ports/hopium/internal/probe"
 	"github.com/only-ports/hopium/internal/problem"
 	"github.com/only-ports/hopium/internal/programs"
 	"github.com/only-ports/hopium/internal/remote"
@@ -45,6 +46,9 @@ type App struct {
 	Data func(ctx context.Context, arch, name string) ([]byte, error)
 	// Dial connects from here, to see whether a node can be reached.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
+
+	// HTTP3 tells whether an entry can be reached by HTTP/3 from here, by a link.
+	HTTP3 func(ctx context.Context, link string) bool
 
 	// Lookup finds the addresses of a name.
 	Lookup func(ctx context.Context, name string) ([]string, error)
@@ -121,6 +125,9 @@ func (a *App) load() (err error) {
 	}
 	if a.Web == nil {
 		a.Web = http.DefaultClient
+	}
+	if a.HTTP3 == nil {
+		a.HTTP3 = probe.HTTP3
 	}
 	if a.Dial == nil {
 		a.Dial = (&net.Dialer{}).DialContext

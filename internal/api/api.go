@@ -249,19 +249,22 @@ type Entry struct {
 // Check is what the entry is like when the panel comes in like a phone.
 type Check struct {
 	At           int64  `json:"at"`
-	State        string `json:"state" ts:"\"works\" | \"silent\" | \"freezes\" | \"unknown\""`
+	State        string `json:"state" ts:"\"works\" | \"silent\" | \"freezes\" | \"unknown\" | \"old\""` // old speaks another edition of the protocol
 	Milliseconds int64  `json:"milliseconds"`
+	NoHTTP3      bool   `json:"noHttp3"` // it works, but without HTTP/3
 }
 
 // Protocol is what an entry can be.
 type Protocol struct {
-	ID      string           `json:"id"`
-	Title   string           `json:"title"`
-	Network string           `json:"network"`
-	Port    int              `json:"port"`
-	Phones  int              `json:"phones"` // how many keys a profile has when every phone needs its own
-	Apps    []string         `json:"apps"`
-	Fields  map[string]Field `json:"fields"`
+	ID        string           `json:"id"`
+	Title     string           `json:"title"`
+	Network   string           `json:"network"`
+	Also      string           `json:"also"`      // a second network on the same port, for HTTP/3
+	AlsoField string           `json:"alsoField"` // the field that turns it off
+	Port      int              `json:"port"`
+	Phones    int              `json:"phones"` // how many keys a profile has when every phone needs its own
+	Apps      []string         `json:"apps"`
+	Fields    map[string]Field `json:"fields"`
 
 	Links     bool `json:"links"`     // other servers can come in through it
 	TellsList bool `json:"tellsList"` // the Placebo app gets all other entries through it

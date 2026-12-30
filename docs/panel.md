@@ -144,7 +144,11 @@ subscription: they come back every 6 hours and take new addresses and ports. Eve
 
 Every 10 minutes the panel comes in through every entry like a phone and downloads a little. It tells apart an entry that does
 not answer from one that begins and freezes, both look like a block when the server itself works. It sees only the network
-where it stands, so a panel at home sees what you see at home. On a Mac the panel can not check VLESS.
+where it stands, so a panel at home sees what you see at home. On a Mac the panel can not check VLESS. At an entry of Placebo it also says when
+HTTP/3 does not get through.
+
+To see whether it is online itself, the panel downloads the beginning of a list of packages of Debian or Ubuntu, and the same
+through every entry.
 
 The page of the server then offers another port, one more protocol, or another address. With another machine the keys stay: run
 the usual command there, type its address and press "Install".

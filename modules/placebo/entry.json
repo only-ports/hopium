@@ -2,5 +2,6 @@
   "protocol": "placebo",
 {{if .Fields.domain}}  "domain": {{json .Fields.domain}},
 {{end}}  "name": {{json .Fields.server_name}},
+  "http3": {{.Also}},
   "certificate_key": {{json .Entry.certificate.private}}
 }

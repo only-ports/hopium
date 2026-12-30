@@ -11,7 +11,7 @@ import (
 
 // Every code used in the program has a text, and every text is used.
 func TestTexts(t *testing.T) {
-	quoted := regexp.MustCompile(`"([a-z]+(?:-[a-z0-9]+)+)"`)
+	quoted := regexp.MustCompile(`"([a-z][a-z0-9]*(?:-[a-z0-9]+)+)"`)
 	call := regexp.MustCompile(`(?:problem\.New|\.bad|\.at|\.Problem|refuse)\((?:[^"()]*, ?)?"([a-z0-9-]+)"`)
 	seen := map[string]bool{}
 	err := filepath.WalkDir("../..", func(path string, d fs.DirEntry, err error) error {

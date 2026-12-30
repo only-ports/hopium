@@ -272,11 +272,17 @@ func (a *App) Inspect(ctx context.Context, x NewServer) (*Offer, error) {
 func (a *App) offer(ctx context.Context, m remote.Machine, s *node.State, n *fleet.Node) *Offer {
 	o := &Offer{State: s, Ports: map[string][]int{}}
 	for id, mod := range a.mods {
+		var halves []int
 		for _, p := range append([]int{mod.Port}, spare...) {
-			if a.taken(s, n, mod.Network, p) == nil && !slices.Contains(o.Ports[id], p) {
+			switch by, isHalf := a.taken(s, n, mod, p); {
+			case slices.Contains(o.Ports[id], p) || slices.Contains(halves, p):
+			case by == nil:
 				o.Ports[id] = append(o.Ports[id], p)
+			case isHalf:
+				halves = append(halves, p)
 			}
 		}
+		o.Ports[id] = append(o.Ports[id], halves...)
 	}
 	o.Site, _ = a.chooseSite(ctx, m)
 	return o
@@ -333,28 +339,46 @@ func (a *App) meet(ctx context.Context, n *fleet.Node) (remote.Machine, error) {
 	}
 }
 
-// taken returns the program that has a port of a node, or nil.
-func (a *App) taken(s *node.State, n *fleet.Node, network string, port int) *node.Listener {
-	if slices.ContainsFunc(n.Active(), func(e *fleet.Entry) bool { return e.Port == port && a.mods[e.Protocol].Network == network }) {
-		return &node.Listener{Program: "another entry"}
+// taken returns the program that has a port of a node, or nil. A half of the port is enough to work: either the second
+// network of the protocol is taken, or another entry would lose its second one.
+func (a *App) taken(s *node.State, n *fleet.Node, mod *module.Module, port int) (by *node.Listener, isHalf bool) {
+	other := &node.Listener{Program: "another entry"}
+	for _, e := range n.Active() {
+		m := a.mods[e.Protocol]
+		switch {
+		case e.Port != port:
+		case m.Network == mod.Network:
+			return other, false
+		case m.Network == mod.Also.Network || m.Also.Network == mod.Network:
+			by = other
+		}
 	}
-	return s.Taken(node.Port{Network: network, Port: port})
+	if l := s.Taken(node.Port{Network: mod.Network, Port: port}); l != nil {
+		return l, false
+	}
+	if by == nil && mod.Also.Network != "" {
+		by = s.Taken(node.Port{Network: mod.Also.Network, Port: port})
+	}
+	return by, by != nil
 }
 
-func (a *App) choosePort(s *node.State, n *fleet.Node, network string, wanted int, usual []int) (int, error) {
-	taken := func(p int) *node.Listener { return a.taken(s, n, network, p) }
+func (a *App) choosePort(s *node.State, n *fleet.Node, mod *module.Module, wanted int) (int, error) {
+	usual := append([]int{mod.Port}, spare...)
 	if wanted != 0 {
 		usual = []int{wanted}
 	}
-	for i, p := range usual {
-		if taken(p) == nil {
-			if i > 0 {
-				a.say("Port %d belongs to %s, so it is %d.", usual[0], taken(usual[0]).Program, p)
+	first, _ := a.taken(s, n, mod, usual[0])
+	for _, halvesToo := range []bool{false, true} {
+		for i, p := range usual {
+			if by, isHalf := a.taken(s, n, mod, p); by == nil || halvesToo && isHalf {
+				if i > 0 {
+					a.say("Port %d belongs to %s, so it is %d.", usual[0], first.Program, p)
+				}
+				return p, nil
 			}
-			return p, nil
 		}
 	}
-	return 0, problem.New("port-taken", "node", n.Title(), "port", usual[0], "network", network, "program", taken(usual[0]).Program)
+	return 0, problem.New("port-taken", "node", n.Title(), "port", usual[0], "network", mod.Network, "program", first.Program)
 }
 
 func (a *App) chooseSite(ctx context.Context, m remote.Machine) (string, error) {
@@ -425,8 +449,15 @@ func (a *App) protocol(server, name string) (*module.Module, error) {
 // writeEntry puts an entry into the file. It chooses a free port and a site when they are not given, and tells both.
 func (a *App) writeEntry(ctx context.Context, e *fleet.Editor, m remote.Machine, s *node.State, n *fleet.Node, mod *module.Module,
 	wanted int, fields map[string]string) (port int, site string, err error) {
-	if port, err = a.choosePort(s, n, mod.Network, wanted, append([]int{mod.Port}, spare...)); err != nil {
+	if port, err = a.choosePort(s, n, mod, wanted); err != nil {
 		return 0, "", err
+	}
+	if l := s.Taken(node.Port{Network: mod.Also.Network, Port: port}); mod.Also.Network != "" && l != nil {
+		a.say("Port %d/%s belongs to %s, so %s works without HTTP/3 there.", port, mod.Also.Network, l.Program, mod.Title)
+		if fields = maps.Clone(fields); fields == nil {
+			fields = map[string]string{}
+		}
+		fields[mod.Also.Field] = "false"
 	}
 	id := fleet.NewID(mod.ID, "entry")
 	n.Entries = append(n.Entries, &fleet.Entry{Object: fleet.Object{ID: id}, Protocol: mod.ID, Port: port}) // the next one takes another port
@@ -449,7 +480,7 @@ func (a *App) writeEntry(ctx context.Context, e *fleet.Editor, m remote.Machine,
 			}
 		}
 		if given && (value != "" || !field.Optional) {
-			e.Set(value, "nodes", n.ID, "entries", id, name)
+			e.Set(field.Plain(value), "nodes", n.ID, "entries", id, name)
 		}
 	}
 	for name, value := range fields { // unknown ones, the check names them

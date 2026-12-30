@@ -385,9 +385,9 @@ func TestHopium(t *testing.T) {
 	t.Run("the panel comes in like a phone", func(t *testing.T) {
 		checks, err := a.CheckLinks(id)
 		w.ok(err)
-		eye := probe.Prober{Cache: a.Cache, Page: "http://" + w.here + "/down"}
+		eye := probe.Prober{Cache: a.Cache, Pages: []string{"http://" + w.here + "/down?bytes=200000"}}
 		for _, c := range checks {
-			if got := eye.Look(ctx, c.Text); got.State != probe.Works {
+			if got := eye.Look(ctx, c.Text); got.State != probe.Works || got.NoHTTP3 {
 				t.Errorf("%s: %+v", c.Protocol, got)
 			}
 		}

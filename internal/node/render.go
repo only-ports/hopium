@@ -69,7 +69,9 @@ type (
 		Protocol string `json:"protocol"`
 		Port     Port   `json:"port"`
 		Revision int    `json:"revision"`
-		Settings string `json:"settings"` // of the protocol, no secrets
+		Settings string `json:"settings"`          // of the protocol, no secrets
+		Also     *Port  `json:"also,omitempty"`    // the second network
+		Edition  int    `json:"edition,omitempty"` // of the protocol
 	}
 	ListRoute struct {
 		ID     string `json:"id"`
@@ -104,6 +106,7 @@ type Config struct {
 	Xray, Gate []byte
 	List       List
 	Ports      []Port
+	Also       []Port   // those of Ports that an entry can do without
 	Sites      []string // that have to be opened from the node first
 	Data       []string // files of Xray with lists of sites or addresses
 	Empty      bool     // there is nothing to run
@@ -155,7 +158,12 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, more
 		port := Port{e.Module.Network, e.Port}
 		c.Ports = append(c.Ports, port)
 		c.Sites = append(c.Sites, e.Sites()...)
-		c.List.Entries = append(c.List.Entries, ListEntry{e.ID, e.Protocol, port, e.Revision, e.Settings()})
+		row := ListEntry{ID: e.ID, Protocol: e.Protocol, Port: port, Revision: e.Revision, Settings: e.Settings(), Edition: e.Module.Edition}
+		if e.Also {
+			row.Also = &Port{e.Module.Also.Network, e.Port}
+			c.Ports, c.Also = append(c.Ports, *row.Also), append(c.Also, *row.Also)
+		}
+		c.List.Entries = append(c.List.Entries, row)
 		users, clients := []gateconfig.User{}, []obj{}
 		for _, u := range people {
 			phones, err := e.Users(u)

@@ -33,12 +33,15 @@ const (
 	Silent  = "silent"  // nothing comes back
 	Freezes = "freezes" // it begins and stops
 	Unknown = "unknown" // it can not be checked here
+	Old     = "old"     // the server answers and speaks another edition of the protocol
 )
 
 // Result is one look.
 type Result struct {
 	State string
 	Took  time.Duration // until the first answer
+
+	NoHTTP3 bool // it works, but HTTP/3 does not get through
 }
 
 const size = 150_000
@@ -47,23 +50,27 @@ var limit = 12 * time.Second
 
 // Prober looks at entries.
 type Prober struct {
-	Cache string // for the program Xray
-	Page  string // gives as many bytes as it is asked for, usually Usual
+	Cache string   // for the program Xray
+	Pages []string // each is longer than size, usually Usual
 }
 
-// Usual is a page on the internet that has no other purpose.
-const Usual = "http://speed.cloudflare.com/__down"
+// Usual are files that every server with Debian or Ubuntu asks for. They are not at Cloudflare and the like: some
+// networks freeze those too, and then an entry that works would look blocked.
+var Usual = []string{
+	"http://deb.debian.org/debian/dists/stable/main/binary-amd64/Packages.xz",
+	"http://archive.ubuntu.com/ubuntu/dists/noble/main/binary-amd64/Packages.xz",
+}
 
 type dialer func(ctx context.Context, network, address string) (net.Conn, error)
 
-// Online tells whether the page opens without any entry. Otherwise a look says nothing.
+// Online tells whether a page opens without any entry. Otherwise a look says nothing.
 func (p Prober) Online(ctx context.Context) bool {
-	return p.get(ctx, (&net.Dialer{}).DialContext, "").State == Works
+	return p.get(ctx, (&net.Dialer{}).DialContext, false).State == Works
 }
 
 // Look comes in with a link or with the text of a file.
 func (p Prober) Look(ctx context.Context, text string) Result {
-	ctx, cancel := context.WithTimeout(ctx, limit+5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(len(p.Pages))*limit+5*time.Second)
 	defer cancel()
 	switch {
 	case strings.HasPrefix(text, "placebo://"):
@@ -76,10 +83,77 @@ func (p Prober) Look(ctx context.Context, text string) Result {
 			return Result{State: Unknown}
 		}
 		defer c.Close()
-		return p.get(ctx, c.DialContext, "")
+		fast := make(chan bool, 1)
+		go func() { fast <- len(l.QUIC) == 0 || HTTP3(ctx, text) }()
+		r := p.get(ctx, c.DialContext, false)
+		if r.State == Works {
+			r.NoHTTP3 = !<-fast
+		}
+		return r
 	case strings.HasPrefix(text, "[Interface]"):
-		// A phone asks for names itself, so the address of the page is found out here.
-		u, err := url.Parse(p.Page)
+		tunnel, err := phone.Connect(text)
+		if err != nil {
+			return Result{State: Unknown}
+		}
+		defer tunnel.Close()
+		return p.get(ctx, tunnel.DialContext, true) // a phone asks for names itself
+	case strings.HasPrefix(text, "vless://"):
+		d, stop, err := p.xray(ctx, text)
+		if err != nil {
+			return Result{State: Unknown}
+		}
+		defer stop()
+		return p.get(ctx, d, false)
+	}
+	return Result{State: Unknown}
+}
+
+// HTTP3 tells whether a link of Placebo works by HTTP/3 alone.
+func HTTP3(ctx context.Context, link string) bool {
+	ctx, cancel := context.WithTimeout(ctx, limit/2)
+	defer cancel()
+	l, err := placebo.ParseLink(link)
+	if err != nil {
+		return false
+	}
+	config := placebo.ClientFrom(l)
+	config.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if network != "udp" {
+			return nil, errors.New("only HTTP/3 is wanted")
+		}
+		return new(net.Dialer).DialContext(ctx, network, address)
+	}
+	c, err := placebo.NewClient(config)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	_, err = c.Check(ctx, 10_000)
+	return err == nil
+}
+
+// get downloads the beginning of the first page that works. Without one it returns what became of the first.
+func (p Prober) get(ctx context.Context, d dialer, isByAddress bool) Result {
+	first := Result{State: Unknown}
+	for i, page := range p.Pages {
+		r := one(ctx, d, page, isByAddress)
+		if r.State == Works {
+			return r
+		}
+		if i == 0 || first.State == Unknown {
+			first = r
+		}
+	}
+	return first
+}
+
+// one downloads the beginning of a page. By address is for those who can not look names up.
+func one(ctx context.Context, d dialer, page string, isByAddress bool) Result {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	address := ""
+	if isByAddress {
+		u, err := url.Parse(page)
 		if err != nil {
 			return Result{State: Unknown}
 		}
@@ -87,51 +161,35 @@ func (p Prober) Look(ctx context.Context, text string) Result {
 		if err != nil || len(found) == 0 {
 			return Result{State: Unknown}
 		}
-		one, err := phone.Connect(text)
-		if err != nil {
-			return Result{State: Unknown}
-		}
-		defer one.Close()
-		return p.get(ctx, one.DialContext, found[0].Unmap().String())
-	case strings.HasPrefix(text, "vless://"):
-		d, stop, err := p.xray(ctx, text)
-		if err != nil {
-			return Result{State: Unknown}
-		}
-		defer stop()
-		return p.get(ctx, d, "")
+		address = found[0].Unmap().String()
 	}
-	return Result{State: Unknown}
-}
-
-// get downloads the page. The address is for those who can not look names up.
-func (p Prober) get(ctx context.Context, d dialer, address string) Result {
-	ctx, cancel := context.WithTimeout(ctx, limit)
-	defer cancel()
 	c := http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, network, to string) (net.Conn, error) {
 		if _, port, err := net.SplitHostPort(to); err == nil && address != "" {
 			to = net.JoinHostPort(address, port)
 		}
 		return d(ctx, network, to)
 	}}}
-	r, err := http.NewRequestWithContext(ctx, http.MethodGet, p.Page+"?bytes="+strconv.Itoa(size), nil)
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, page, nil)
 	if err != nil {
 		return Result{State: Unknown}
 	}
 	start := time.Now()
 	resp, err := c.Do(r)
+	if placebo.ReasonOf(err) == placebo.ReasonVersion {
+		return Result{State: Old}
+	}
 	if err != nil {
 		return Result{State: Silent}
 	}
 	defer resp.Body.Close()
 	took := time.Since(start)
 	if resp.StatusCode != http.StatusOK { // the page has had enough of us, but the way to it works
-		return Result{Works, took}
+		return Result{State: Works, Took: took}
 	}
-	if n, err := io.Copy(io.Discard, resp.Body); err != nil || n < size {
+	if _, err := io.CopyN(io.Discard, resp.Body, size); err != nil {
 		return Result{State: Freezes}
 	}
-	return Result{Works, took}
+	return Result{State: Works, Took: took}
 }
 
 // xray starts a client next to the panel. It listens only here and only for a moment.

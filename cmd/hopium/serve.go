@@ -85,7 +85,7 @@ func (t terminal) serve(ctx context.Context, isDemo bool) error {
 	}
 	o := panel.Options{Dir: t.dir, Cache: t.cache, Pages: pages, Say: web.Say, Version: programs.Version, Demo: isDemo, Log: log.New(os.Stderr, "", log.LstdFlags|log.LUTC)}
 	if !isDemo {
-		o.Prober = probe.Prober{Cache: t.cache, Page: probe.Usual}
+		o.Prober = probe.Prober{Cache: t.cache, Pages: probe.Usual}
 	}
 	if isDemo {
 		dir, err := os.MkdirTemp("", "hopium-demo-")

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Entry } from "../api.ts";
   import { call } from "../call.ts";
-  import { fleet, healthOf, isBad, isBlocking, isWaiting, siteOf } from "../fleet.svelte.ts";
+  import { fleet, healthOf, isBad, isBlocking, isWaiting, hasAlso, rivalOf, siteOf } from "../fleet.svelte.ts";
   import Callout from "../parts/Callout.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import Field from "../parts/Field.svelte";
@@ -136,6 +136,10 @@
   <button class="button secondary" type="button" disabled={isLooking || isBusy || checking.busy} aria-busy={isLooking || checking.busy} onclick={checkAll}><Icon name={isLooking || checking.busy ? "loader" : "refresh"} />{t("server.check")}</button>
 {/snippet}
 
+{#snippet also(e: Entry)}
+  {const rival = $derived(server && rivalOf(server, e.protocol, e.port, e))}
+  {#if hasAlso(e.protocol, e.fields)}<span class="row-note">{rival ? t("entry.without", { port: e.port, name: titleOf(rival) }) : t("entry.with")}</span>{/if}
+{/snippet}
 {#snippet addEntry()}<button class="button secondary" type="button" disabled={isBusy} onclick={() => openEntry()}><Icon name="plus" />{t("entry.add")}</button>{/snippet}
 {#snippet openFine()}<button class="button secondary" type="button" onclick={() => { fine = server.fine; editing.problems = []; isFineOpen = true; }}><Icon name="edit" />{t("edit")}</button>{/snippet}
 {#snippet edit()}<button class="button secondary" type="button" disabled={isBusy} onclick={openEdit}><Icon name="edit" />{t("edit")}</button>{/snippet}
@@ -193,7 +197,7 @@
     <ul class="rows">
       {#each server.entries as e (e.id)}
         <li class="row">
-          <span class="row-main"><span class="row-title">{titleOf(e)}</span><span class="row-note">{t("entry.port", { port: e.port })}/{fleet.protocol(e.protocol)?.network}{siteOf(e) ? `, ${siteOf(e)}` : ""}</span>{#if e.check}<span class={["row-note", { warning: isBad(e) }]}>{#if isBad(e)}<Icon name="warning" size={14} />{/if}{t(`entry.${e.check.state}`, { ms: e.check.milliseconds })}</span>{/if}</span>
+          <span class="row-main"><span class="row-title">{titleOf(e)}</span><span class="row-note">{t("entry.port", { port: e.port })}/{fleet.protocol(e.protocol)?.network}{siteOf(e) ? `, ${siteOf(e)}` : ""}</span>{@render also(e)}{#if e.check}<span class={["row-note", { warning: isBad(e) }]}>{#if isBad(e)}<Icon name="warning" size={14} />{/if}{t(`entry.${e.check.state}`, { ms: e.check.milliseconds })}{e.check.noHttp3 ? `, ${t("entry.noHttp3")}` : ""}</span>{/if}</span>
           <span class="actions">
             <button class="button quiet icon-only" type="button" disabled={isBusy} aria-label="{t('edit')}: {titleOf(e)}" title={t("edit")} onclick={() => openEntry(e)}><Icon name="edit" /></button>
             {#if server.entries.length > 1}<button class="button quiet icon-only" type="button" disabled={isBusy} aria-label="{t('delete')}: {titleOf(e)}" title={t("delete")} onclick={() => (entryToRemove = e)}><Icon name="trash" /></button>{/if}

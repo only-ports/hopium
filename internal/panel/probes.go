@@ -39,9 +39,9 @@ func (p *Panel) probe(ctx context.Context, n *fleet.Node) {
 			}
 			key := n.ID + "/" + l.Entry
 			p.mu.Lock()
-			p.probes[key] = api.Check{At: p.Now().Unix(), State: r.State, Milliseconds: r.Took.Milliseconds()}
+			p.probes[key] = api.Check{At: p.Now().Unix(), State: r.State, Milliseconds: r.Took.Milliseconds(), NoHTTP3: r.NoHTTP3}
 			p.mu.Unlock()
-			if r.State == probe.Unknown {
+			if r.State == probe.Unknown || r.State == probe.Old {
 				return
 			}
 			isBad := r.State != probe.Works

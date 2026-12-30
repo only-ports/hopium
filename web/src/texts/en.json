@@ -218,7 +218,13 @@
     "works": "works from here, {{ms}} ms",
     "silent": "does not answer from here",
     "freezes": "begins and freezes",
-    "unknown": "can not be checked from here"
+    "unknown": "can not be checked from here",
+    "with": "HTTP/3 and HTTP/2",
+    "without": "without HTTP/3: port {{port}}/udp belongs to {{name}}",
+    "gives": "There will be no HTTP/3: port {{port}}/udp belongs to {{name}}. To have it, move {{name}} to another port",
+    "takes": "On this port {{name}} loses HTTP/3. Choose another one to keep it",
+    "noHttp3": "but HTTP/3 does not get through",
+    "old": "answers, but the server has another edition of the protocol. Apply the changes"
   },
   "protocols": {
     "vless-xhttp": "Looks like a visit to an ordinary site and keeps few connections. The first one to try",
@@ -254,6 +260,10 @@
     "domain": {
       "label": "Your own domain",
       "hint": "A name that leads to this server, for example vpn.example.org. With it everybody gets one link that renews itself, also in v2rayNG and Happ. Needs port 443. The certificate comes from Let's Encrypt, you agree to its terms by this"
+    },
+    "http3": {
+      "label": "HTTP/3",
+      "hint": "The entry also listens on the same port of UDP. Sites open faster where packets are lost and calls do not break up. Where UDP is blocked, the app goes on by HTTP/2 itself"
     }
   },
   "access": {

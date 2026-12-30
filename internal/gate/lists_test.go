@@ -2,9 +2,11 @@ package gate
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -162,6 +164,12 @@ profiles:
 	}
 	go func() { _ = s.Serve(ln) }()
 	defer s.Close()
+	packets, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = s.ServeQUIC(packets) }()
+	only := "tcp" // the network that lets a phone through
 	phone := func(i int) (opener, []byte) {
 		text, err := e.Link(fleet.Use{Profile: f.Profiles[i], Route: f.Routes[0]}, 0, "Home")
 		if err != nil {
@@ -172,14 +180,44 @@ profiles:
 			t.Fatal(err)
 		}
 		link.Addresses = []string{ln.Addr().String()}
-		c, err := placebo.NewClient(placebo.ClientFrom(link))
+		link.QUIC = []string{packets.LocalAddr().String()}
+		config, open := placebo.ClientFrom(link), only
+		config.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+			if network != open {
+				return nil, errors.New("blocked")
+			}
+			return new(net.Dialer).DialContext(ctx, network, address)
+		}
+		c, err := placebo.NewClient(config)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { c.Close() })
 		return c.DialContext, link.Key[:]
 	}
+	// echo sends a few pieces to a target behind Xray, which puts its own header in front of the answer.
+	echo := func(open opener) {
+		t.Helper()
+		for _, network := range []string{"tcp", "udp"} {
+			c, err := open(t.Context(), network, "192.0.2.1:7")
+			if err != nil {
+				t.Fatal(only, network, err)
+			}
+			_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+			for _, size := range []int{5, 1100, 900} {
+				sent, got := bytes.Repeat([]byte{byte(size)}, size), make([]byte, size)
+				if _, err := c.Write(sent); err != nil {
+					t.Fatal(only, network, err)
+				}
+				if _, err := io.ReadFull(c, got); err != nil || !bytes.Equal(got, sent) {
+					t.Errorf("%s inside of %s: %d bytes came back different, %v", network, only, size, err)
+				}
+			}
+			c.Close()
+		}
+	}
 	open, key := phone(0)
+	echo(open)
 	if status, a := getList(t, open, key, "/list", listHost); status != 200 || texts(a) != "link, other link" || a.This != "one/p/home" || a.Phone != 0 {
 		t.Errorf("without a phone there are no files: %d %+v", status, a)
 	}
@@ -203,5 +241,12 @@ profiles:
 	l.set(c)
 	if _, a := getList(t, open, key, "/list", listHost); texts(a) != "new link, other link" {
 		t.Error("the list is not renewed:", a)
+	}
+	only = "udp"
+	if open, key = phone(0); true {
+		if _, a := getList(t, open, key, "/list", listHost); texts(a) != "new link, other link" {
+			t.Error("by HTTP/3:", a)
+		}
+		echo(open)
 	}
 }
