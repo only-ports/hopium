@@ -83,6 +83,7 @@
     const done = await task.run(() => (entry ? call("PATCH /servers/{id}/entries/{entry}", { id: server.id, entry: entry.id, body: edit }) : call("POST /servers/{id}/entries", { id: server.id, body: { protocol, port: Number(port), fields: own } })));
     if (!done) return;
     open = false;
+    await fleet.load();
     await fleet.look(server, true);
   }
 </script>

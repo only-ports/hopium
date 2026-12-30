@@ -239,7 +239,7 @@ func (a *App) carryOut(ctx context.Context, v *visit) error {
 	}
 	a.say("%s: done.", v.plan.Name)
 	if len(v.plan.Restart) > 0 && !v.plan.Remove {
-		for _, x := range a.advise(ctx, v) {
+		for _, x := range a.advise(ctx, v, nil) {
 			a.say("%s: %s", v.plan.Name, x.Text())
 			if x.Code == "advice-bbr" {
 				a.say("  To turn it on, run this on the server:")
@@ -250,15 +250,19 @@ func (a *App) carryOut(ctx context.Context, v *visit) error {
 	return nil
 }
 
-// advise finds what only the owner can change.
-func (a *App) advise(ctx context.Context, v *visit) []*problem.Error {
+// advise finds what only the owner can change. With the list of what is on the server, entries that wait for applying are
+// left out: nothing answers there yet, and nothing is wrong with that.
+func (a *App) advise(ctx context.Context, v *visit, list *node.List) []*problem.Error {
+	isThere := func(p node.Port) bool {
+		return list == nil || slices.ContainsFunc(list.Entries, func(e node.ListEntry) bool { return e.Port == p || e.Also != nil && *e.Also == p })
+	}
 	var silent, names []*problem.Error
 	var wait sync.WaitGroup
 	closed := v.state.Blocked(v.config.Ports)
 	silent = make([]*problem.Error, len(v.config.Ports))
 	for i, p := range v.config.Ports {
 		switch {
-		case slices.Contains(closed, p) || slices.Contains(v.config.Also, p):
+		case slices.Contains(closed, p) || slices.Contains(v.config.Also, p) || !isThere(p):
 		case p.Network == "udp":
 			silent[i] = problem.New("advice-udp", "port", p.Port)
 		default:
@@ -274,10 +278,10 @@ func (a *App) advise(ctx context.Context, v *visit) []*problem.Error {
 	fast := make([]*problem.Error, len(entries))
 	for i, plain := range entries {
 		e, err := a.mods.Bind(a.seed, v.node, plain)
-		if err != nil {
-			continue // it has just worked for the config
+		if err != nil || !isThere(node.Port{Network: e.Module.Network, Port: e.Port}) {
+			continue // an error is not possible, it has just worked for the config
 		}
-		if also := (node.Port{Network: e.Module.Also.Network, Port: e.Port}); e.Also && !slices.Contains(closed, also) {
+		if also := (node.Port{Network: e.Module.Also.Network, Port: e.Port}); e.Also && isThere(also) && !slices.Contains(closed, also) {
 			wait.Go(func() {
 				if link, err := e.CheckLink(); err == nil && !a.HTTP3(ctx, link) {
 					fast[i] = problem.New("advice-http3", "protocol", e.Module.Title, "port", e.Port)
@@ -342,7 +346,7 @@ func (a *App) Look(ctx context.Context, id string) (*Seen, error) {
 	v := visits[0]
 	s := &Seen{State: v.state, Plan: v.plan, Trouble: err}
 	if v.state.List != nil && v.config != nil {
-		s.Advice = a.advise(ctx, v)
+		s.Advice = a.advise(ctx, v, v.state.List)
 	}
 	return s, nil
 }

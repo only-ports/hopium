@@ -198,6 +198,7 @@
     "group": "Group"
   },
   "entry": {
+    "waits": "not applied",
     "add": "New entry",
     "edit": "Change {{name}}",
     "protocol": "Protocol",

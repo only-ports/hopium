@@ -72,6 +72,8 @@
   const isImproving = (advice: string) => improving.busy && improved === advice;
   const titleOf = (e: Entry) => fleet.protocol(e.protocol)?.title ?? e.protocol;
 
+  /** Nothing answers there before it is applied, so an old check says nothing either. */
+  const isNew = (e: Entry) => !!fleet.state?.waiting.find((w) => w.server === id)?.changes.some((c) => c.kind === "entry" && c.action !== "-" && c.name === e.protocol && c.port === e.port);
   const isRival = (e: Entry) => hasAlso(e.protocol, e.fields) && !!rivalOf(server, e.protocol, e.port, e);
   const entryItems = (e: Entry): MenuItem[] => [
     { label: t("edit"), icon: "edit", run: () => openEntry(e) },
@@ -229,7 +231,7 @@
               {#if e.fine}<span class="chip">{t("fine.title")}</span>{/if}
             </span>
           </span>
-          {#if e.check}<Status health={{ level: isBad(e) ? "warning" : e.check.state === "works" ? "good" : "off", text: `entry.${e.check.state}` }} values={{ ms: e.check.milliseconds }} title={t("entry.checkAbout")} />{/if}
+          {#if isNew(e)}<span class="chip">{t("entry.waits")}</span>{:else if e.check}<Status health={{ level: isBad(e) ? "warning" : e.check.state === "works" ? "good" : "off", text: `entry.${e.check.state}` }} values={{ ms: e.check.milliseconds }} title={t("entry.checkAbout")} />{/if}
           <Actions name={titleOf(e)} items={entryItems(e)} isOff={isBusy} />
         </li>
       {/each}

@@ -62,6 +62,32 @@ func TestWorld(t *testing.T) {
 	}
 }
 
+// Nothing answers yet on a port that waits for applying, and that is not a trouble.
+func TestWaitingPort(t *testing.T) {
+	a := &app.App{Dir: t.TempDir(), In: bufio.NewReader(strings.NewReader("")), Out: io.Discard, Yes: true, Mute: true, Now: time.Now}
+	New(0).Use(a)
+	ok := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	ok(a.Prepare())
+	id, err := a.AddServer(t.Context(), app.NewServer{Name: "Warsaw", Address: "203.0.113.10", Entries: []app.NewEntry{{}}})
+	ok(err)
+	ok(a.ApplyPlan(t.Context(), id, ""))
+	ok(a.Improve(t.Context(), id, "advice-firewall"))
+	before, err := a.Look(t.Context(), id)
+	ok(err)
+	ok(a.AddEntry(t.Context(), app.NewEntry{Server: id, Protocol: "vless", Port: 2053}))
+	ok(a.Improve(t.Context(), id, "advice-firewall")) // so the firewall is not the reason
+	after, err := a.Look(t.Context(), id)
+	ok(err)
+	if after.Plan.Empty() || len(after.Advice) != len(before.Advice) {
+		t.Errorf("%v, before %v", after.Advice, before.Advice)
+	}
+}
+
 // Phones learn from one server what has changed on another, but only when it is really there.
 func TestLists(t *testing.T) {
 	a := &app.App{Dir: t.TempDir(), In: bufio.NewReader(strings.NewReader("")), Out: io.Discard, Yes: true, Mute: true, Now: time.Now}
