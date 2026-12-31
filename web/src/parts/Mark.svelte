@@ -1,7 +1,7 @@
 <!-- A small picture of what a line is about. Protocols have colors of their own, everything else is gray. -->
 <script lang="ts" module>
   import type { IconName } from "./icons.ts";
-  const icons: Record<string, IconName> = { placebo: "pill", vless: "zap", "vless-xhttp": "waypoints", amneziawg: "shield" };
+  const icons: Record<string, IconName> = { placebo: "pill", vless: "zap", "vless-xhttp": "waypoints", amneziawg: "amneziawg" };
 </script>
 
 <script lang="ts">
