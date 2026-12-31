@@ -245,7 +245,7 @@ func TestAddServer(t *testing.T) {
 	if text := file(t, a); !strings.Contains(text, "protocol: placebo") || strings.Contains(text, "vless") {
 		t.Error("another protocol was written:", text)
 	}
-	if text := out.String(); !strings.Contains(text, "Placebo on port 8443, Placebo on port 2053, AmneziaWG on port 443.") {
+	if text := out.String(); !strings.Contains(text, "Placebo on port 8443, Placebo on port 443, AmneziaWG on port 2053.") {
 		t.Error(text)
 	}
 	// With a domain Placebo has to stand on 443, so AmneziaWG leaves it the whole port. An owner who wants both there gets them.

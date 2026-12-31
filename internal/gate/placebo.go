@@ -21,11 +21,12 @@ import (
 
 type placeboServer struct {
 	*placebo.Server
-	id    string
-	port  int
-	http3 bool
-	xray  string
-	lists *lists
+	id     string
+	port   int
+	shared *gateconfig.Shared // nil when the port belongs only to this entry
+	http3  bool
+	xray   string
+	lists  *lists
 
 	certificates *certificates // nil without a domain
 
@@ -37,7 +38,7 @@ type person struct {
 	key     placebo.Key
 }
 
-func newPlacebo(e gateconfig.Entry, xray string, l *lists) (server, error) {
+func newPlacebo(e gateconfig.Entry, c gateconfig.Config, l *lists) (server, error) {
 	name, _ := e.Settings["name"].(string)
 	text, _ := e.Settings["certificate_key"].(string)
 	der, err := base64.StdEncoding.DecodeString(text)
@@ -50,7 +51,7 @@ func newPlacebo(e gateconfig.Entry, xray string, l *lists) (server, error) {
 		return nil, errors.New("a name and the key of a certificate are needed")
 	}
 	http3, _ := e.Settings["http3"].(bool)
-	s := &placeboServer{id: e.ID, http3: http3, port: e.Port, xray: xray, lists: l}
+	s := &placeboServer{id: e.ID, http3: http3, port: e.Port, shared: c.SharedAt(e.Port), xray: c.Xray, lists: l}
 	config := placebo.ServerConfig{TLS: &tls.Config{GetCertificate: placebo.SelfSigned(key, name)}, Dial: s.dial}
 	if domain, _ := e.Settings["domain"].(string); domain != "" {
 		s.certificates = newCertificates(domain, key)
@@ -99,7 +100,7 @@ func (s *placeboServer) access(users []gateconfig.User, ends map[string]time.Tim
 }
 
 func (s *placeboServer) serve(ctx context.Context) error {
-	ln, err := placebo.ListenTCP(ctx, fmt.Sprint(":", s.port))
+	ln, err := listen(ctx, s.port, s.shared)
 	if err != nil {
 		return err
 	}

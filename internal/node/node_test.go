@@ -14,15 +14,18 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/only-ports/hopium/internal/fleet"
+	"github.com/only-ports/hopium/internal/gateconfig"
 	"github.com/only-ports/hopium/internal/keys"
 	"github.com/only-ports/hopium/internal/module"
 	"github.com/only-ports/hopium/internal/problem"
@@ -118,6 +121,44 @@ func TestRender(t *testing.T) {
 	}
 	if !strings.Contains(string(c.Gate), `"2027-03-02T00:00:00Z"`) {
 		t.Error("the last day has to be a whole one")
+	}
+}
+
+// On a shared port the gate stands in front, and Xray waits at sockets.
+func TestSharedPort(t *testing.T) {
+	read := func(text string) (gate gateconfig.Config, inbounds map[string]string, ports []Port) {
+		c := config(t, text, "one")
+		var x struct {
+			Inbounds []struct {
+				Tag, Listen string
+				Port        int
+			}
+		}
+		if err := errors.Join(json.Unmarshal(c.Gate, &gate), json.Unmarshal(c.Xray, &x)); err != nil {
+			t.Fatal(err)
+		}
+		inbounds = map[string]string{}
+		for _, in := range x.Inbounds {
+			inbounds[in.Tag] = fmt.Sprint(in.Listen, " ", in.Port)
+		}
+		return gate, inbounds, c.Ports
+	}
+	const socket = "/run/hopium-node/entry-vless.sock"
+	if gate, in, _ := read(small); gate.Shared != nil || in["entry:vless"] != " 443" {
+		t.Error("nothing is shared:", gate.Shared, in)
+	}
+	both := strings.Replace(small, "port: 8443", "port: 443", 1)
+	gate, in, ports := read(both)
+	if want := []gateconfig.Shared{{Port: 443, Names: map[string]string{"www.example.com": socket}}}; !reflect.DeepEqual(gate.Shared, want) || in["entry:vless"] != socket+" 0" {
+		t.Error(gate.Shared, in)
+	}
+	if !slices.Equal(ports, []Port{{"tcp", 443}, {"udp", 443}}) {
+		t.Error(ports)
+	}
+	// Without an entry of the gate strangers get the site of the first entry.
+	gate, in, _ = read(strings.Replace(both, "{protocol: placebo, port: 443}", "{protocol: vless-xhttp, port: 443, site: www.example.net}", 1))
+	if x := gate.Shared; len(x) != 1 || x[0].Rest != socket || len(x[0].Names) != 2 || in["entry:fast"] != "/run/hopium-node/entry-fast.sock 0" {
+		t.Error(x, in)
 	}
 }
 

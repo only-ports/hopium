@@ -150,7 +150,7 @@ profiles:
 		entry.Users = append(entry.Users, gateconfig.User{Name: p.ID + "|home", Account: account("anna"), Settings: users[0]})
 	}
 	l := newLists(example())
-	started, err := newPlacebo(entry, xrayStand(t), l)
+	started, err := newPlacebo(entry, gateconfig.Config{Xray: xrayStand(t)}, l)
 	if err != nil {
 		t.Fatal(err)
 	}

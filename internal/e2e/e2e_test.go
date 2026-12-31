@@ -39,7 +39,11 @@ import (
 	"github.com/only-ports/hopium/internal/remote"
 )
 
-const site = "site.example.com" // this machine, by the network of the test
+// This machine, by the network of the test.
+const (
+	site      = "site.example.com"
+	otherSite = "other.example.com"
+)
 
 // hooked lets a test do something on the node right before a command.
 type hooked struct {
@@ -369,10 +373,10 @@ func TestHopium(t *testing.T) {
 
 	t.Run("one more entry", func(t *testing.T) {
 		w.ok(a.AddEntry(ctx, app.NewEntry{Server: "warsaw", Protocol: "placebo"}))
-		w.ok(a.AddEntry(ctx, app.NewEntry{Server: "warsaw", Protocol: "vless", Fields: map[string]string{"site": site}}))
+		w.ok(a.AddEntry(ctx, app.NewEntry{Server: "warsaw", Protocol: "vless", Fields: map[string]string{"site": otherSite}}))
 		w.ok(a.AddEntry(ctx, app.NewEntry{Server: "warsaw", Protocol: "amneziawg"}))
-		if text := w.said(); !strings.Contains(text, "AmneziaWG on port 443 ") {
-			t.Error("UDP does not take the port of TCP away")
+		if text := w.said(); !strings.Contains(text, "Placebo on port 443 ") || !strings.Contains(text, "VLESS on port 443 ") || !strings.Contains(text, "AmneziaWG on port 8443 ") {
+			t.Error("entries with different sites share a port, HTTP/3 needs the one of UDP:", text)
 		}
 		if err := a.ApplyPlan(ctx, id, seen.Plan.ID); problem.Code(err) != "plan-old" {
 			t.Error("a plan nobody has seen was carried out:", err)
@@ -411,7 +415,7 @@ func TestHopium(t *testing.T) {
 		for range 10 {
 			w.download(packed)
 		}
-		if n := w.run("ss -Htn state established 'sport = :443' | wc -l"); n != "2" {
+		if n := w.run("ss -Hxn state established | grep -c entry-vless-xhttp"); n != "2" {
 			t.Error("ten downloads at once took this many connections:", n)
 		}
 	})
@@ -578,7 +582,7 @@ func TestHopium(t *testing.T) {
 			}
 			return ""
 		}
-		if got := advised(); !strings.Contains(got, "443/udp") {
+		if got := advised(); !strings.Contains(got, "8443/udp") {
 			t.Error("closed ports are not noticed:", got)
 		}
 		w.ok(a.Improve(ctx, id, "advice-firewall"))
@@ -606,7 +610,10 @@ func TestHopium(t *testing.T) {
 		err := a.Apply(ctx, "")
 		w.before = nil
 		w.said()
-		t.Log(err)
+		var p *problem.Error
+		if errors.As(err, &p) {
+			t.Log(p, p.Values)
+		}
 		if problem.Code(err) != "apply-returned" {
 			t.Error("it did not notice")
 		}

@@ -1,9 +1,11 @@
 package node
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -144,7 +146,7 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, more
 		return nil, err
 	}
 	c.Data = t.data()
-	gate := gateconfig.Config{Xray: xraySocket, Entries: []gateconfig.Entry{}, Ends: map[string]time.Time{}, Links: t.links}
+	gate := gateconfig.Config{Xray: xraySocket, Entries: []gateconfig.Entry{}, Ends: map[string]time.Time{}, Links: t.links, Shared: shared(mods, n)}
 	var inbounds []obj
 	for _, plain := range n.Active() {
 		e, err := mods.Bind(seed, n, plain)
@@ -156,7 +158,9 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, more
 			return nil, err
 		}
 		port := Port{e.Module.Network, e.Port}
-		c.Ports = append(c.Ports, port)
+		if !slices.Contains(c.Ports, port) {
+			c.Ports = append(c.Ports, port)
+		}
 		c.Sites = append(c.Sites, e.Sites()...)
 		row := ListEntry{ID: e.ID, Protocol: e.Protocol, Port: port, Revision: e.Revision, Settings: e.Settings(), Edition: e.Module.Edition}
 		if e.Also {
@@ -215,7 +219,12 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, more
 		}
 		inside["clients"] = clients
 		plain.Fine.Over(settings)
-		settings["tag"], settings["port"] = tagEntry+e.ID, e.Port
+		settings["tag"] = tagEntry + e.ID
+		if x := gate.SharedAt(e.Port); x != nil {
+			settings["listen"] = x.Names[mods.Name(plain)]
+		} else {
+			settings["port"] = e.Port
+		}
 		inbounds = append(inbounds, settings)
 	}
 	if len(inbounds) == 0 && len(gate.Entries) == 0 {
@@ -258,6 +267,38 @@ func Render(f *fleet.Fleet, mods module.Set, seed keys.Seed, n *fleet.Node, more
 	gate.Ends, gate.Lists = nil, nil
 	c.List.GateShape = hash(render(gate))
 	return c, nil
+}
+
+// shared finds the ports with several entries. The gate stands there and passes to Xray what belongs to it.
+func shared(mods module.Set, n *fleet.Node) []gateconfig.Shared {
+	var out []gateconfig.Shared
+	entries := map[int][]*fleet.Entry{}
+	for _, e := range n.Active() {
+		if mods[e.Protocol].Network == "tcp" {
+			entries[e.Port] = append(entries[e.Port], e)
+		}
+	}
+	for _, port := range slices.Sorted(maps.Keys(entries)) {
+		if len(entries[port]) < 2 {
+			continue
+		}
+		x := gateconfig.Shared{Port: port, Names: map[string]string{}}
+		hasGate := false
+		for _, e := range entries[port] {
+			if mods[e.Protocol].Runs == module.Gate {
+				hasGate = true
+				continue
+			}
+			socket := runDir + "entry-" + e.ID + ".sock"
+			x.Names[mods.Name(e)] = socket
+			x.Rest = cmp.Or(x.Rest, socket) // strangers see the site of this one
+		}
+		if hasGate {
+			x.Rest = ""
+		}
+		out = append(out, x)
+	}
+	return out
 }
 
 // checkAccount is how the gate presents the panel to Xray.

@@ -198,6 +198,9 @@
     "group": "Group"
   },
   "entry": {
+    "shares": "The port is shared with {{name}}, the server tells them apart by the site",
+    "sameSite": "{{name}} has the same site on this port, choose another one",
+    "otherSite": "Entries on one port need different sites",
     "waits": "not applied",
     "add": "New entry",
     "edit": "Change {{name}}",

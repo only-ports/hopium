@@ -3,7 +3,7 @@
   import { untrack } from "svelte";
   import type { Entry, Offer, Server } from "../api.ts";
   import { call } from "../call.ts";
-  import { fleet, hasAlso, losersOf, rivalOf } from "../fleet.svelte.ts";
+  import { clash, fleet, hasAlso, losersOf, rivalOf, siteAt } from "../fleet.svelte.ts";
   import Callout from "../parts/Callout.svelte";
   import Dialog from "../parts/Dialog.svelte";
   import Field from "../parts/Field.svelte";
@@ -32,21 +32,23 @@
   const main = $derived(names.filter((n) => !info?.fields[n].advanced));
   const fine = $derived(names.filter((n) => info?.fields[n].advanced));
 
+  const titleOf = (e: Entry) => fleet.protocol(e.protocol)?.title ?? e.protocol;
   const badPort = $derived.by(() => {
     if (!(Number(port) >= 1 && Number(port) <= 65535)) return t("entry.badPort");
-    const isTaken = server.entries.some((e) => e !== entry && e.port === Number(port) && fleet.protocol(e.protocol)?.network === info?.network);
-    return isTaken ? t("entry.samePort") : "";
+    return clashes.includes("port") ? t("entry.samePort") : "";
   });
+  const near = $derived(server.entries.filter((e) => e !== entry && e.port === Number(port) && fleet.protocol(e.protocol)?.network === info?.network));
+  const clashes = $derived(near.map((e) => clash(protocol, e.protocol, siteAt(protocol, fields), siteAt(e.protocol, e.fields))));
+  const badSite = $derived(clashes.includes("site") ? t("entry.sameSite", { name: titleOf(near[clashes.indexOf("site")]) }) : "");
   const rival = $derived(hasAlso(protocol, fields) ? rivalOf(server, protocol, Number(port), entry) : undefined);
   const losers = $derived(losersOf(server, protocol, Number(port), entry));
-  const titleOf = (e: Entry) => fleet.protocol(e.protocol)?.title ?? e.protocol;
-  const portNote = $derived(rival ? t("entry.gives", { port, name: titleOf(rival) }) : losers.length ? t("entry.takes", { name: titleOf(losers[0]) }) : "");
+  const portNote = $derived(rival ? t("entry.gives", { port, name: titleOf(rival) }) : losers.length ? t("entry.takes", { name: titleOf(losers[0]) }) : near.length ? t("entry.shares", { name: near.map(titleOf).join(", ") }) : "");
   const noSite = $derived("site" in fields && !fields.site.trim() ? t("entry.noSite") : "");
 
   function take(id: string) {
     protocol = id;
     port = String(offer?.ports[id]?.[0] ?? "");
-    fields = Object.fromEntries(Object.entries(fleet.protocol(id)?.fields ?? {}).map(([name, f]) => [name, name === "site" ? (offer?.site ?? "") : f.default]));
+    fields = Object.fromEntries(Object.entries(fleet.protocol(id)?.fields ?? {}).map(([name, f]) => [name, name === "site" ? (offer?.sites[0] ?? "") : f.default]));
   }
 
   // Only the opening counts: a fresh look at the server must not wipe what was typed.
@@ -70,14 +72,14 @@
       if (!done) return;
       offer = done.value;
       port ||= String(offer.ports[protocol]?.[0] ?? "");
-      if ("site" in fields) fields.site ||= offer.site;
+      if ("site" in fields) fields.site ||= offer.sites[0] ?? "";
     });
   }
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
     isTried = true;
-    if (badPort || noSite) return;
+    if (badPort || noSite || badSite) return;
     const own = $state.snapshot(fields);
     const edit = { port: Number(port), fields: own, fine: xray === entry?.fine ? undefined : xray, links: isLinking === entry?.links ? undefined : isLinking };
     const done = await task.run(() => (entry ? call("PATCH /servers/{id}/entries/{entry}", { id: server.id, entry: entry.id, body: edit }) : call("POST /servers/{id}/entries", { id: server.id, body: { protocol, port: Number(port), fields: own } })));
@@ -90,7 +92,7 @@
 
 {#snippet setting(name: string)}
   {const f = $derived(info?.fields[name])}
-  <Field label={words.maybe(`fields.${name}.label`, name)} info={words.maybe(`fields.${name}.info`) || undefined} error={isTried && name === "site" ? noSite : ""}>
+  <Field label={words.maybe(`fields.${name}.label`, name)} info={words.maybe(`fields.${name}.info`) || undefined} error={name === (fields.domain?.trim() ? "domain" : "site" in fields ? "site" : "server_name") ? badSite || (isTried ? noSite : "") : ""}>
     {#snippet children(field)}
       {#if f?.type === "choice"}
         <select class="input select" {...field} bind:value={fields[name]}>{#each f.options as o (o)}<option value={o}>{words.maybe(`fields.${name}.${o}`, o)}</option>{/each}</select>

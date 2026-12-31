@@ -11,9 +11,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -31,7 +33,7 @@ type server interface {
 }
 
 // protocols that the gate can serve, by the field "protocol" of the settings.
-var protocols = map[string]func(e gateconfig.Entry, xray string, l *lists) (server, error){
+var protocols = map[string]func(e gateconfig.Entry, c gateconfig.Config, l *lists) (server, error){
 	"amneziawg": newAmneziaWG,
 	"placebo":   newPlacebo,
 }
@@ -65,7 +67,7 @@ func open(c gateconfig.Config, l *lists) ([]server, error) {
 		if start == nil {
 			return nil, fmt.Errorf("%s: unknown protocol %q", e.ID, name)
 		}
-		s, err := start(e, c.Xray, l)
+		s, err := start(e, c, l)
 		if err == nil {
 			err = s.access(e.Users, c.Ends)
 		}
@@ -80,6 +82,11 @@ func open(c gateconfig.Config, l *lists) ([]server, error) {
 			return nil, err
 		}
 		out = append(out, s)
+	}
+	for _, x := range c.Shared {
+		if x.Rest != "" { // otherwise an entry of the gate stands there
+			out = append(out, frontServer{x})
+		}
 	}
 	return out, nil
 }
@@ -176,7 +183,7 @@ func replace(servers []server, was, now gateconfig.Config) error {
 	if !reflect.DeepEqual(a, b) {
 		return errors.New("more than the lists has changed, a restart is needed")
 	}
-	for i, s := range servers[:min(len(servers), len(now.Entries))] { // links come after the entries
+	for i, s := range servers[:min(len(servers), len(now.Entries))] { // links and shared ports come after the entries
 		if err := s.access(now.Entries[i].Users, now.Ends); err != nil {
 			return err
 		}
@@ -236,7 +243,11 @@ func StartConfig(p Paths, now time.Time) error {
 	if err := os.MkdirAll(filepath.Dir(p.XrayRun), 0o700); err != nil {
 		return err
 	}
-	for _, socket := range []string{p.API, c.Xray} {
+	sockets := []string{p.API, c.Xray}
+	for _, x := range c.Shared {
+		sockets = slices.AppendSeq(sockets, maps.Values(x.Names))
+	}
+	for _, socket := range sockets {
 		if err := os.Remove(socket); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

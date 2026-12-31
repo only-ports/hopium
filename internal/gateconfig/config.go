@@ -10,6 +10,24 @@ type Config struct {
 	Ends    map[string]time.Time `json:"ends"`            // when an access ends, by the name of the profile inside Xray
 	Lists   map[string]List      `json:"lists,omitempty"` // by the id of a profile
 	Links   []Link               `json:"links,omitempty"`
+	Shared  []Shared             `json:"shared,omitempty"`
+}
+
+// Shared is a port of TCP with several entries on it. The site that a client names in TLS tells them apart.
+type Shared struct {
+	Port  int               `json:"port"`
+	Names map[string]string `json:"names"`          // the site of an entry of the local Xray and its socket
+	Rest  string            `json:"rest,omitempty"` // the socket for all other names, without one they belong to the entry of the gate
+}
+
+// SharedAt returns what a port is shared with, or nil.
+func (c Config) SharedAt(port int) *Shared {
+	for i := range c.Shared {
+		if c.Shared[i].Port == port {
+			return &c.Shared[i]
+		}
+	}
+	return nil
 }
 
 // Link leads to another node through Placebo. The local Xray uses it like a proxy.

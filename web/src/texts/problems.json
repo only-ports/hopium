@@ -47,6 +47,7 @@
   "entry-field-missing": "{{entry}}: {{protocol}} needs the field \"{{field}}\": {{hint}}.",
   "entry-field-wrong": "{{entry}}: {{field}} is wrong: {{hint}}.",
   "entry-incomplete": "{{entry}}: an entry needs a protocol and a port.",
+  "entry-name-taken": "{{entry}}: \"{{other}}\" stands on port {{port}} behind {{name}} already. Entries on one port need different sites.",
   "entry-port-taken": "{{entry}}: port {{port}}/{{network}} already belongs to \"{{other}}\".",
   "entry-protocol": "{{entry}}: there is no protocol \"{{protocol}}\". Known: {{known}}.",
   "exit-address-own": "{{exit}}: this has to be one more IP address of the server.",

@@ -265,6 +265,7 @@ type Protocol struct {
 	Also      string           `json:"also"`      // a second network on the same port, for HTTP/3
 	AlsoField string           `json:"alsoField"` // the field that turns it off
 	Port      int              `json:"port"`
+	Names     []string         `json:"names"`  // fields with the site of an entry. Entries with different sites can share a port
 	Phones    int              `json:"phones"` // how many keys a profile has when every phone needs its own
 	Apps      []string         `json:"apps"`
 	Fields    map[string]Field `json:"fields"`
@@ -391,7 +392,7 @@ type Offer struct {
 	OS     string           `json:"os"`
 	Arch   string           `json:"arch"`
 	Tested bool             `json:"tested"`
-	Site   string           `json:"site"`  // to stand behind, empty when none of the usual ones fits
+	Sites  []string         `json:"sites"` // to stand behind, different ones, so that entries can share a port
 	Ports  map[string][]int `json:"ports"` // free ones by the id of a protocol, the best is the first
 }
 

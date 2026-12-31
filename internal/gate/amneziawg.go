@@ -45,8 +45,8 @@ type peer struct {
 	leave context.CancelFunc // breaks everything it has open
 }
 
-func newAmneziaWG(e gateconfig.Entry, xray string, l *lists) (server, error) {
-	return newAmneziaBy(conn.NewDefaultBind(), e, xray, l)
+func newAmneziaWG(e gateconfig.Entry, c gateconfig.Config, l *lists) (server, error) {
+	return newAmneziaBy(conn.NewDefaultBind(), e, c.Xray, l)
 }
 
 func newAmneziaBy(network conn.Bind, e gateconfig.Entry, xray string, l *lists) (*amneziaServer, error) {

@@ -2,7 +2,7 @@
 <script lang="ts">
   import type { NewServer, Offer, Problem } from "../api.ts";
   import { call, Refusal } from "../call.ts";
-  import { fleet } from "../fleet.svelte.ts";
+  import { clash, fleet, siteAt } from "../fleet.svelte.ts";
   import Callout from "../parts/Callout.svelte";
   import CopyLine from "../parts/CopyLine.svelte";
   import Field from "../parts/Field.svelte";
@@ -94,17 +94,26 @@
 
   function entered(found: Offer) {
     [offer, trying, trouble, step] = [found, undefined, [], 3];
-    const taken: Record<string, number[]> = { tcp: [], udp: [] };
+    const picked: Choice[] = [];
     const known = fleet.state?.protocols ?? [];
     const order = [...usual, ...known.map((p) => p.id).filter((id) => !usual.includes(id))];
-    choices = order.flatMap((id) => {
+    const sites = [...found.sites];
+    // Whoever wants the port of UDP too chooses first, AmneziaWG works on any other as well.
+    const isLate = (id: string) => known.find((p) => p.id === id)?.network === "udp";
+    for (const id of [...order.filter((id) => !isLate(id)), ...order.filter(isLate)]) {
       const protocol = known.find((p) => p.id === id);
-      if (!protocol) return [];
+      if (!protocol) continue;
       const free = found.ports[id] ?? [];
-      const best = free.find((p) => !taken[protocol.network].includes(p)) ?? free[0];
-      taken[protocol.network].push(best);
-      return [{ protocol: id, title: protocol.title, network: protocol.network, isOn: usual.includes(id), port: String(best ?? ""), site: protocol.fields.site ? found.site : undefined }];
-    });
+      const site = protocol.fields.site ? (sites.shift() ?? found.sites[0] ?? "") : undefined;
+      const siteOf = (c: string, s?: string) => siteAt(c, s === undefined ? {} : { site: s });
+      const at = (port: number) => picked.filter((c) => Number(c.port) === port);
+      const fits = (port: number) => !at(port).some((c) => clash(id, c.protocol, siteOf(id, site), siteOf(c.protocol, c.site)));
+      // HTTP/3 needs the same port of UDP too.
+      const isWhole = (port: number) => !at(port).some((c) => c.network === protocol.also || fleet.protocol(c.protocol)?.also === protocol.network);
+      const best = free.find((p) => fits(p) && isWhole(p)) ?? free.find(fits) ?? free[0];
+      picked.push({ protocol: id, title: protocol.title, network: protocol.network, isOn: usual.includes(id), port: String(best ?? ""), site });
+    }
+    choices = picked.sort((a, b) => order.indexOf(a.protocol) - order.indexOf(b.protocol));
   }
 
   function back(to: number) {
@@ -116,7 +125,7 @@
     e.preventDefault();
     isPickTried = true;
     const chosen = choices.filter((c) => c.isOn);
-    if (!chosen.length || chosen.some((c) => picks?.errorOf(c) || c.site?.trim() === "")) return;
+    if (!chosen.length || chosen.some((c) => picks?.errorOf(c) || picks?.siteErrorOf(c) || c.site?.trim() === "")) return;
     const entries = chosen.map((c) => ({ protocol: c.protocol, port: Number(c.port), fields: (c.site ? { site: c.site.trim() } : {}) as Record<string, string> }));
     const done = await saving.run(async () => {
       const { id } = await call("POST /servers", { body: { ...about, entries } });

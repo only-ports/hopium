@@ -305,7 +305,7 @@ func TestAmneziaWGConfig(t *testing.T) {
 		var broken map[string]any
 		_ = json.Unmarshal(data, &broken)
 		change(broken)
-		if _, err := newAmneziaWG(gateconfig.Entry{ID: "a", Port: 443, Settings: broken}, "", nil); err == nil {
+		if _, err := newAmneziaWG(gateconfig.Entry{ID: "a", Port: 443, Settings: broken}, gateconfig.Config{}, nil); err == nil {
 			t.Errorf("a wrong %s was taken", name)
 		}
 	}
@@ -334,7 +334,7 @@ func TestCheckOnBusyPort(t *testing.T) {
 	defer busy.Close()
 	port := busy.LocalAddr().(*net.UDPAddr).Port
 	for range 200 {
-		one, err := newAmneziaWG(gateconfig.Entry{ID: "a", Port: port, Settings: settings}, "", nil)
+		one, err := newAmneziaWG(gateconfig.Entry{ID: "a", Port: port, Settings: settings}, gateconfig.Config{}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

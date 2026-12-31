@@ -197,13 +197,16 @@ func (b *browser) addServer(address string) string {
 		b.t.Fatal(in.Key)
 	}
 	offer := call[api.Offer](b, "POST /servers/inspect", in)
+	if len(offer.Sites) != 2 || offer.Sites[0] == offer.Sites[1] {
+		b.t.Fatal("two protocols need two sites:", offer.Sites)
+	}
 	for _, id := range []string{"vless-xhttp", "amneziawg"} {
 		if len(offer.Ports[id]) == 0 {
 			b.t.Fatal("no port for", id)
 		}
 		e := api.NewEntry{Protocol: id, Port: offer.Ports[id][0], Fields: map[string]string{}}
 		if id == "vless-xhttp" {
-			e.Fields["site"] = offer.Site
+			e.Fields["site"] = offer.Sites[0]
 		}
 		in.Entries = append(in.Entries, e)
 	}

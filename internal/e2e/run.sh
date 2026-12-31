@@ -43,13 +43,13 @@ for n in $nodes; do
     docker run -d --name "$name-$n" --network hopium-e2e --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp "$name" > /dev/null
     addresses="$addresses $(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name-$n")"
 done
-docker run -d --name "$name-owner" --network hopium-e2e --add-host site.example.com:127.0.0.1 -v "$work:/work" -w /work -e HOPIUM_DIR=/work/fleet \
+docker run -d --name "$name-owner" --network hopium-e2e --add-host site.example.com:127.0.0.1 --add-host other.example.com:127.0.0.1 -v "$work:/work" -w /work -e HOPIUM_DIR=/work/fleet \
     -e HOPIUM_XRAY=/work/xray -e "HOPIUM_NODES=${addresses# }" "$name" sleep 3600 > /dev/null
 owner=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name-owner")
 allow=$(docker exec "$name-owner" ./hopium init | grep 'mkdir -p')
 for n in $nodes; do
     echo "$allow" | docker exec -i "$name-$n" sh
-    docker exec "$name-$n" sh -c "echo $owner site.example.com >> /etc/hosts"
+    docker exec "$name-$n" sh -c "echo $owner site.example.com other.example.com >> /etc/hosts"
     docker exec "$name-$n" sh -c 'for i in $(seq 50); do ss -Hltn "sport = :22" | grep -q . && exit; sleep 0.2; done; systemctl status ssh; exit 1'
 done
 if [ "$test" = TestPages ]; then

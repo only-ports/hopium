@@ -241,7 +241,7 @@ func (a *App) Meet(ctx context.Context, x NewServer) (key string, err error) {
 // Offer is what a new server can get.
 type Offer struct {
 	State *node.State
-	Site  string           // to stand behind, empty when none of the usual ones fits
+	Sites []string         // to stand behind, one for every protocol that needs it. Fewer when the usual ones do not fit
 	Ports map[string][]int // free ones by the id of a protocol, the best is the first
 }
 
@@ -274,7 +274,7 @@ func (a *App) offer(ctx context.Context, m remote.Machine, s *node.State, n *fle
 	for id, mod := range a.mods {
 		var halves []int
 		for _, p := range append([]int{mod.Port}, spare...) {
-			switch by, isHalf := a.taken(s, n, mod, p); {
+			switch by, isHalf := a.taken(s, n, mod, "", p); {
 			case slices.Contains(o.Ports[id], p) || slices.Contains(halves, p):
 			case by == nil:
 				o.Ports[id] = append(o.Ports[id], p)
@@ -284,7 +284,18 @@ func (a *App) offer(ctx context.Context, m remote.Machine, s *node.State, n *fle
 		}
 		o.Ports[id] = append(o.Ports[id], halves...)
 	}
-	o.Site, _ = a.chooseSite(ctx, m)
+	n = &fleet.Node{Object: n.Object, Entries: slices.Clone(n.Entries)}
+	for _, id := range slices.Sorted(maps.Keys(a.mods)) {
+		if f := a.mods[id].Fields["site"]; f.Type != "site" || f.Default != "" {
+			continue
+		}
+		site, err := a.chooseSite(ctx, m, n)
+		if err != nil {
+			break
+		}
+		o.Sites = append(o.Sites, site)
+		n.Entries = append(n.Entries, &fleet.Entry{Protocol: id, Fields: map[string]fleet.Field{"site": {Text: site}}}) // the next one is another
+	}
 	return o
 }
 
@@ -340,13 +351,14 @@ func (a *App) meet(ctx context.Context, n *fleet.Node) (remote.Machine, error) {
 }
 
 // taken returns the program that has a port of a node, or nil. A half of the port is enough to work: either the second
-// network of the protocol is taken, or another entry would lose its second one.
-func (a *App) taken(s *node.State, n *fleet.Node, mod *module.Module, port int) (by *node.Listener, isHalf bool) {
+// network of the protocol is taken, or another entry would lose its second one. The site tells whether the entry can stand
+// next to another one, without it a different site is meant.
+func (a *App) taken(s *node.State, n *fleet.Node, mod *module.Module, site string, port int) (by *node.Listener, isHalf bool) {
 	other := &node.Listener{Program: "another entry"}
 	for _, e := range n.Active() {
 		m := a.mods[e.Protocol]
 		switch {
-		case e.Port != port:
+		case e.Port != port || m.Network == mod.Network && m.Shares(mod) && (site == "" || a.mods.Name(e) != strings.ToLower(site)):
 		case m.Network == mod.Network:
 			return other, false
 		case m.Network == mod.Also.Network || m.Also.Network == mod.Network:
@@ -362,15 +374,15 @@ func (a *App) taken(s *node.State, n *fleet.Node, mod *module.Module, port int) 
 	return by, by != nil
 }
 
-func (a *App) choosePort(s *node.State, n *fleet.Node, mod *module.Module, wanted int) (int, error) {
+func (a *App) choosePort(s *node.State, n *fleet.Node, mod *module.Module, site string, wanted int) (int, error) {
 	usual := append([]int{mod.Port}, spare...)
 	if wanted != 0 {
 		usual = []int{wanted}
 	}
-	first, _ := a.taken(s, n, mod, usual[0])
+	first, _ := a.taken(s, n, mod, site, usual[0])
 	for _, halvesToo := range []bool{false, true} {
 		for i, p := range usual {
-			if by, isHalf := a.taken(s, n, mod, p); by == nil || halvesToo && isHalf {
+			if by, isHalf := a.taken(s, n, mod, site, p); by == nil || halvesToo && isHalf {
 				if i > 0 {
 					a.say("Port %d belongs to %s, so it is %d.", usual[0], first.Program, p)
 				}
@@ -381,9 +393,13 @@ func (a *App) choosePort(s *node.State, n *fleet.Node, mod *module.Module, wante
 	return 0, problem.New("port-taken", "node", n.Title(), "port", usual[0], "network", mod.Network, "program", first.Program)
 }
 
-func (a *App) chooseSite(ctx context.Context, m remote.Machine) (string, error) {
+// chooseSite finds a site for one more entry of a node, another one than those that its entries have.
+func (a *App) chooseSite(ctx context.Context, m remote.Machine, n *fleet.Node) (string, error) {
 	var last error
 	for _, i := range rand.Perm(len(node.Sites)) { // not everybody behind the same one
+		if slices.ContainsFunc(n.Entries, func(e *fleet.Entry) bool { return a.mods.Name(e) == node.Sites[i] }) {
+			continue
+		}
 		if last = node.CheckSite(ctx, m, node.Sites[i]); last == nil {
 			return node.Sites[i], nil
 		}
@@ -449,7 +465,7 @@ func (a *App) protocol(server, name string) (*module.Module, error) {
 // writeEntry puts an entry into the file. It chooses a free port and a site when they are not given, and tells both.
 func (a *App) writeEntry(ctx context.Context, e *fleet.Editor, m remote.Machine, s *node.State, n *fleet.Node, mod *module.Module,
 	wanted int, fields map[string]string) (port int, site string, err error) {
-	if port, err = a.choosePort(s, n, mod, wanted); err != nil {
+	if port, err = a.choosePort(s, n, mod, fields["site"], wanted); err != nil {
 		return 0, "", err
 	}
 	if l := s.Taken(node.Port{Network: mod.Also.Network, Port: port}); mod.Also.Network != "" && l != nil {
@@ -460,14 +476,14 @@ func (a *App) writeEntry(ctx context.Context, e *fleet.Editor, m remote.Machine,
 		fields[mod.Also.Field] = "false"
 	}
 	id := fleet.NewID(mod.ID, "entry")
-	n.Entries = append(n.Entries, &fleet.Entry{Object: fleet.Object{ID: id}, Protocol: mod.ID, Port: port}) // the next one takes another port
+	fresh := &fleet.Entry{Object: fleet.Object{ID: id}, Protocol: mod.ID, Port: port, Fields: map[string]fleet.Field{}}
 	e.Set(mod.ID, "nodes", n.ID, "entries", id, "protocol")
 	e.Set(port, "nodes", n.ID, "entries", id, "port")
 	for name, field := range mod.Fields {
 		value, given := fields[name]
 		if field.Type == "site" && field.Default == "" {
 			if !given {
-				if value, err = a.chooseSite(ctx, m); err != nil {
+				if value, err = a.chooseSite(ctx, m, n); err != nil {
 					return 0, "", err
 				}
 				given = true
@@ -481,9 +497,11 @@ func (a *App) writeEntry(ctx context.Context, e *fleet.Editor, m remote.Machine,
 		}
 		if given && (value != "" || !field.Optional) {
 			e.Set(field.Plain(value), "nodes", n.ID, "entries", id, name)
+			fresh.Fields[name] = fleet.Field{Text: value}
 		}
 	}
-	for name, value := range fields { // unknown ones, the check names them
+	n.Entries = append(n.Entries, fresh) // the next one takes another port or another site
+	for name, value := range fields {    // unknown ones, the check names them
 		if _, ok := mod.Fields[name]; !ok {
 			e.Set(value, "nodes", n.ID, "entries", id, name)
 		}

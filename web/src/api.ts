@@ -196,6 +196,7 @@ export interface Protocol {
   also: string;
   alsoField: string;
   port: number;
+  names: string[];
   phones: number;
   apps: string[];
   fields: Record<string, Field>;
@@ -249,7 +250,7 @@ export interface Offer {
   os: string;
   arch: string;
   tested: boolean;
-  site: string;
+  sites: string[];
   ports: Record<string, number[]>;
 }
 

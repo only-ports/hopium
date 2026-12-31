@@ -49,7 +49,9 @@ func TestCheck(t *testing.T) {
 		"a: {protocol: vless, port: 443, site: 192.0.2.1}":                                                     "entry-field-wrong",
 		"a: {protocol: vless, port: 443, site: www.example.com, fingerprint: lynx}":                            "entry-field-wrong",
 		"a: {protocol: vless, port: 443, site: www.example.com, color: red}":                                   "entry-field",
-		"a: {protocol: placebo, port: 443}\n      b: {protocol: vless, port: 443, site: www.example.com}":      "entry-port-taken",
+		"a: {protocol: placebo, port: 443}\n      b: {protocol: vless, port: 443, site: www.example.com}":      "",
+		"a: {protocol: placebo, port: 443}\n      b: {protocol: vless, port: 443, site: WWW.example.org}":      "entry-name-taken",
+		"a: {protocol: placebo, port: 443}\n      b: {protocol: placebo, port: 443, server_name: a.example}":   "entry-port-taken",
 		"a: {protocol: placebo, port: 443}\n      b: {protocol: vless, port: 443, site: a.example, off: true}": "",
 		"a: {protocol: placebo, port: 443}\n      b: {protocol: amneziawg, port: 443}":                         "",
 	} {

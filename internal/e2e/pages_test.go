@@ -24,7 +24,7 @@ func TestPages(t *testing.T) {
 	leads := "203.0.113.200"
 	a.Lookup = func(context.Context, string) ([]string, error) { return []string{leads}, nil }
 	id, err := a.AddServer(ctx, app.NewServer{Name: "Warsaw", Address: nodes()[0], Entries: []app.NewEntry{
-		{Protocol: "placebo", Port: 443}, {Protocol: "vless", Port: 8443, Fields: map[string]string{"site": site}}}})
+		{Protocol: "placebo", Port: 443}, {Protocol: "vless", Port: 443, Fields: map[string]string{"site": site}}}})
 	w.ok(err)
 	w.give(app.NewProfile{Name: "Anna"})
 	w.ok(a.Apply(ctx, ""))

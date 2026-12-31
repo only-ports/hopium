@@ -4,7 +4,8 @@ about: Placebo looks like a browser that visits an ordinary site. It opens new s
 runs: gate
 network: tcp
 also: {network: udp, field: http3}
-port: 8443
+port: 443
+names: [domain, server_name]
 edition: 2
 links: 1
 apps: [Placebo]

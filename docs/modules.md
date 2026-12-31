@@ -24,6 +24,7 @@ also:               # optional: it listens on the same port of the other network
   network: udp
   field: http3      # the flag that turns this off
 port: 443           # offered first
+names: [site]       # optional, for tcp: the fields with the site that clients name in TLS, the first one that is set counts
 edition: 2          # of the protocol itself, optional. When it changes, the owner reads that old apps need an update
 links: 1            # other servers can come in through it, the highest number is taken first
 phones: 3           # only when every phone needs a key of its own, at most 6
@@ -47,6 +48,9 @@ long. `checked: false` turns this off.
 `xray` puts the entry into Xray. `gate` works only for protocols that the gate of Hopium has code for, now they are Placebo and AmneziaWG.
 
 With `also` an entry gives way when another one has the port in that network: `.Also` is false then.
+
+With `names` entries with different sites can stand on one port. The gate listens there, looks at the site that a client asks
+for and passes the connection to its entry. Of the entries that the gate serves itself only one can stand on a port.
 
 With `phones` a profile gets as many keys as that, and `link.txt` is the text of a file and not a link.
 

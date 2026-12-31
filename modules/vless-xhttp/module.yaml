@@ -4,6 +4,7 @@ about: VLESS with REALITY that sends everything through a few connections. It he
 runs: xray
 network: tcp
 port: 443
+names: [site]
 links: 3
 apps: [v2rayNG, Happ, v2RayTun, Placebo]
 fields:

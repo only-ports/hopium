@@ -41,6 +41,7 @@ type Module struct {
 	Network string           `yaml:"network"` // tcp or udp
 	Also    Also             `yaml:"also"`
 	Port    int              `yaml:"port"`    // the usual one
+	Names   []string         `yaml:"names"`   // fields with the site that clients name in TLS, the first one that is set counts
 	Edition int              `yaml:"edition"` // of the protocol itself, a new one needs new apps
 	Links   int              `yaml:"links"`   // whether other nodes can come in through it, the highest is taken first
 	Phones  int              `yaml:"phones"`  // how many keys a profile gets when every phone needs its own, and a file with it
@@ -140,6 +141,11 @@ func read(from fs.FS, id string) (*Module, error) {
 	case m.Phones < 0 || m.Phones > keys.MaxPhone:
 		return nil, fmt.Errorf("phones has to be from 1 to %d, or nothing", keys.MaxPhone)
 	}
+	for _, name := range m.Names {
+		if kind := m.Fields[name].Type; m.Network != "tcp" || kind != "site" && kind != "domain" {
+			return nil, errors.New("names has to list fields with a site, and the network has to be tcp")
+		}
+	}
 	for name, f := range m.Fields {
 		if slices.Contains(fleet.EntryFields, name) {
 			return nil, fmt.Errorf("the field %s belongs to every entry", name)
@@ -202,7 +208,7 @@ func (f Field) check(s string) error {
 func (s Set) Check(f *fleet.Fleet) error {
 	var out problem.List
 	for _, n := range f.Nodes {
-		ports := map[string]string{}
+		ports := map[string][]*fleet.Entry{}
 		for _, e := range n.Entries {
 			m := s[e.Protocol]
 			if m == nil {
@@ -234,10 +240,14 @@ func (s Set) Check(f *fleet.Fleet) error {
 				out = append(out, f.Problem(v.Line, "entry-domain-port", "entry", e.Title()))
 			}
 			port := fmt.Sprint(e.Port, "/", m.Network)
-			if other := ports[port]; other != "" {
-				out = append(out, f.Problem(e.Line, "entry-port-taken", "entry", e.Title(), "port", e.Port, "network", m.Network, "other", other))
+			for _, other := range ports[port] {
+				if !m.Shares(s[other.Protocol]) {
+					out = append(out, f.Problem(e.Line, "entry-port-taken", "entry", e.Title(), "port", e.Port, "network", m.Network, "other", other.Title()))
+				} else if name := s.Name(e); name == s.Name(other) {
+					out = append(out, f.Problem(e.Line, "entry-name-taken", "entry", e.Title(), "port", e.Port, "name", name, "other", other.Title()))
+				}
 			}
-			ports[port] = e.Title()
+			ports[port] = append(ports[port], e)
 		}
 	}
 	for _, n := range f.Nodes {
@@ -246,6 +256,27 @@ func (s Set) Check(f *fleet.Fleet) error {
 		}
 	}
 	return out.Err()
+}
+
+// Shares tells if entries of two protocols can stand on one port of TCP. The gate looks at the site that a client names
+// in TLS and passes it on. It has only one entry of its own on a port.
+func (m *Module) Shares(other *Module) bool {
+	return len(m.Names) > 0 && len(other.Names) > 0 && (m.Runs != Gate || other.Runs != Gate)
+}
+
+// Name is the site that clients of an entry name in TLS, or nothing.
+func (s Set) Name(e *fleet.Entry) string {
+	m := s[e.Protocol]
+	for _, name := range m.Names {
+		text := m.Fields[name].Default
+		if v, ok := e.Fields[name]; ok {
+			text = v.Text
+		}
+		if text != "" {
+			return strings.ToLower(text)
+		}
+	}
+	return ""
 }
 
 // Rival returns the active entry of a node that keeps e from its second network, or nil.

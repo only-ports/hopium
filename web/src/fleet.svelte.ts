@@ -61,6 +61,25 @@ export type Health = { level: "good" | "warning" | "danger" | "off"; text: Key }
 /** Phones of the network where the panel stands do not get through. */
 export const isBad = (e: Entry) => e.check?.state === "silent" || e.check?.state === "freezes";
 
+/** The site that clients of an entry name in TLS. It tells apart the entries of one port. */
+export function siteAt(protocol: string, fields: Record<string, string>): string {
+  const p = fleet.protocol(protocol);
+  for (const name of p?.names ?? []) {
+    const site = (fields[name] ?? p!.fields[name].default).trim();
+    if (site) return site.toLowerCase();
+  }
+  return "";
+}
+
+/** Why two entries can not stand on one port: "port", or "site" when another site is enough. */
+export function clash(a: string, b: string, siteA: string, siteB: string): "" | "port" | "site" {
+  const [p, q] = [fleet.protocol(a), fleet.protocol(b)];
+  if (!p || !q || p.network !== q.network) return "";
+  // The gate has only one entry of its own on a port.
+  if (!p.names.length || !q.names.length || (p.tellsList && q.tellsList)) return "port";
+  return siteA && siteA === siteB ? "site" : "";
+}
+
 /** The entry that has the port in the second network of a protocol, so it goes without HTTP/3 there. */
 export function rivalOf(server: Server, protocol: string, port: number, self?: Entry): Entry | undefined {
   const also = fleet.protocol(protocol)?.also;

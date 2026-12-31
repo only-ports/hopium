@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import Callout from "../parts/Callout.svelte";
+  import { clash, siteAt } from "../fleet.svelte.ts";
   import { unfold } from "../motion.ts";
   import Field from "../parts/Field.svelte";
   import Mark from "../parts/Mark.svelte";
@@ -17,9 +18,13 @@
   export function errorOf(choice: Choice): string {
     const port = Number(choice.port);
     if (!(port >= 1 && port <= 65535)) return t("entry.badPort");
-    if (list.some((c) => c !== choice && c.isOn && c.network === choice.network && Number(c.port) === port)) return t("entry.samePort");
-    return "";
+    return clashesOf(choice).includes("port") ? t("entry.samePort") : "";
   }
+
+  const siteOf = (c: Choice) => siteAt(c.protocol, c.site === undefined ? {} : { site: c.site });
+  const clashesOf = (choice: Choice) => list.filter((c) => c !== choice && c.isOn && Number(c.port) === Number(choice.port)).map((c) => clash(choice.protocol, c.protocol, siteOf(choice), siteOf(c)));
+
+  export const siteErrorOf = (choice: Choice): string => (clashesOf(choice).includes("site") ? t("entry.otherSite") : "");
 </script>
 
 <ul class="picks">
@@ -36,7 +41,7 @@
               {#snippet children(field)}<input class="input port mono" inputmode="numeric" maxlength="5" {...field} bind:value={choice.port} />{/snippet}
             </Field>
             {#if choice.site !== undefined}
-              <Field label={words.maybe("fields.site.label")} info={words.maybe("fields.site.info")} error={isTried && !choice.site.trim() ? t("entry.noSite") : ""}>
+              <Field label={words.maybe("fields.site.label")} info={words.maybe("fields.site.info")} error={isTried && !choice.site.trim() ? t("entry.noSite") : siteErrorOf(choice)}>
                 {#snippet children(field)}<input class="input mono" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="www.example.com" {...field} bind:value={choice.site} />{/snippet}
               </Field>
             {/if}

@@ -202,6 +202,9 @@
     "group": "Группа"
   },
   "entry": {
+    "shares": "Порт общий с {{name}}: сервер различит их по сайту",
+    "sameSite": "На этом порту с тем же сайтом уже стоит {{name}}, выберите другой",
+    "otherSite": "У входов на одном порту должны быть разные сайты",
     "waits": "не применён",
     "add": "Новый вход",
     "edit": "Изменить {{name}}",
@@ -468,6 +471,7 @@
     "entry-field": "{{entry}}: у {{protocol}} нет поля «{{field}}». Есть такие: {{known}}.",
     "entry-field-missing": "{{entry}}: для {{protocol}} нужно поле «{{field}}».",
     "entry-field-wrong": "{{entry}}: поле {{field}} заполнено неверно.",
+    "entry-name-taken": "{{entry}}: на порту {{port}} с сайтом {{name}} уже стоит «{{other}}». У входов на одном порту должны быть разные сайты",
     "entry-port-taken": "{{entry}}: порт {{port}}/{{network}} уже занял «{{other}}».",
     "route-empty": "{{route}}: в маршруте должен быть хотя бы один сервер.",
     "route-node": "{{route}}: сервера «{{id}}» нет.",

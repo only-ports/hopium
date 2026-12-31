@@ -170,6 +170,13 @@ subscription: they come back every 6 hours and take new addresses and ports. Eve
 - The link lives on the first two servers with a domain. A new key of the profile makes a new link.
 - Whoever breaks into such a server can use the profiles on all servers.
 
+## Several entries on one port
+
+Placebo, VLESS and VLESS XHTTP can stand on port 443 together: some networks let only the usual ports through. A client names a
+site at the very beginning of a connection, and by it the server knows which entry is meant. So every entry on the port needs a site
+of its own, the panel picks different ones. Only one entry of Placebo fits on a port. AmneziaWG works over UDP: on the
+same number it takes the place of HTTP/3 of Placebo, so give it another port.
+
 ## When an entry is blocked
 
 Every 10 minutes the panel comes in through every entry like a client and downloads a little. It tells apart an entry that does

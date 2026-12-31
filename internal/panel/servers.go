@@ -119,7 +119,7 @@ func (p *Panel) everything() (api.State, error) {
 }
 
 func toProtocol(m *module.Module) api.Protocol {
-	out := api.Protocol{ID: m.ID, Title: m.Title, Network: m.Network, Also: m.Also.Network, AlsoField: m.Also.Field, Port: m.Port, Phones: m.Phones, Apps: m.Apps, Fields: map[string]api.Field{}, TellsList: m.Runs == module.Gate, Links: m.Links > 0}
+	out := api.Protocol{ID: m.ID, Title: m.Title, Network: m.Network, Also: m.Also.Network, AlsoField: m.Also.Field, Port: m.Port, Names: append([]string{}, m.Names...), Phones: m.Phones, Apps: m.Apps, Fields: map[string]api.Field{}, TellsList: m.Runs == module.Gate, Links: m.Links > 0}
 	for name, f := range m.Fields {
 		out.Fields[name] = api.Field{Type: f.Type, Options: f.Options, Default: f.Default, Advanced: f.Advanced}
 	}
@@ -141,7 +141,7 @@ func (p *Panel) meet(r *request, in api.NewServer) (api.Key, error) {
 }
 
 func toOffer(o *app.Offer) api.Offer {
-	return api.Offer{OS: o.State.OS, Arch: o.State.Arch, Tested: o.State.Tested(), Site: o.Site, Ports: o.Ports}
+	return api.Offer{OS: o.State.OS, Arch: o.State.Arch, Tested: o.State.Tested(), Sites: append([]string{}, o.Sites...), Ports: o.Ports}
 }
 
 func (p *Panel) inspect(r *request, in api.NewServer) (api.Offer, error) {

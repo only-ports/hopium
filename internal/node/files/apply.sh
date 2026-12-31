@@ -180,7 +180,7 @@ for _ in $(seq 20); do
     sleep 0.5
 done
 [ $ready = 1 ] || { why="Nothing listens on $missing. $(complaint)"; false; }
-people
+people || false # a failure inside a function would end the script without the way back
 for unit in "${units[@]}"; do systemctl is-active -q "$unit"; done
 trap - ERR
 result applied
