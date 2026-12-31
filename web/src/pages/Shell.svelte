@@ -49,16 +49,16 @@
   void fleet.load();
   kept.begin();
 
-  // Work on a server is followed closely. Otherwise the page is made fresh when somebody comes back to it.
+  // Work on a server is followed closely. Otherwise the page looks now and then: another window, a program or
+  // a new version of the panel may have changed something.
+  const refresh = () => document.visibilityState === "visible" && fleet.load();
   $effect(() => {
-    if (!fleet.isWorking && !fleet.isAway) return;
-    const timer = setInterval(() => fleet.load(), fleet.isAway ? 3000 : 1000);
+    const timer = setInterval(refresh, fleet.isAway ? 3000 : fleet.isWorking ? 1000 : 10_000);
     return () => clearInterval(timer);
   });
-  const comeBack = () => document.visibilityState === "visible" && fleet.load();
 </script>
 
-<svelte:document onvisibilitychange={comeBack} />
+<svelte:document onvisibilitychange={refresh} />
 
 {#snippet links()}
   {#each sections as s (s.path)}

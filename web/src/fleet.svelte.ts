@@ -18,10 +18,15 @@ class Fleet {
   readonly profiles = $derived(this.state?.profiles ?? []);
   readonly isWorking = $derived(this.servers.some((s) => s.job?.state === "running" || s.job?.state === "queued"));
 
+  #asked = 0;
+  #shown = 0;
+
   async load() {
+    const turn = ++this.#asked;
     try {
-      this.state = await call("GET /state");
-      this.isAway = false;
+      const state = await call("GET /state");
+      if (turn < this.#shown) return; // a later question has been answered already
+      [this.#shown, this.state, this.isAway] = [turn, state, false];
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       if (e.status === 401) return session.load();

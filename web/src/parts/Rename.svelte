@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { fleet } from "../fleet.svelte.ts";
   import { Task } from "../task.svelte.ts";
   import { t } from "../words.svelte.ts";
@@ -12,8 +13,9 @@
   let text = $state("");
   let isTried = $state(false);
 
+  // Only when it opens: the name comes again with every look at the panel, over what is being typed.
   $effect(() => {
-    if (open) [text, isTried, task.problems] = [name, false, []];
+    if (open) untrack(() => ([text, isTried, task.problems] = [name, false, []]));
   });
 
   async function submit(e: SubmitEvent) {
