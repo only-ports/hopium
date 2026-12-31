@@ -32,9 +32,10 @@ type pages struct {
 func (p pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name, _ := strings.CutPrefix(r.URL.Path, "/")
 	var found *gateconfig.List
-	for _, l := range *p.lists.now.Load() {
+	profile := ""
+	for id, l := range *p.lists.now.Load() {
 		if l.Page != "" && subtle.ConstantTimeCompare([]byte(l.Page), []byte(name)) == 1 {
-			found = &l
+			found, profile = &l, id
 		}
 	}
 	if found == nil || r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -65,6 +66,9 @@ func (p pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if over := overOf(*found, time.Now()); over != "" {
 		// An app keeps the old list when it gets an error, so the news is a server that does not work.
 		links = []string{"vless://00000000-0000-4000-8000-000000000000@127.0.0.1:1?encryption=none&type=tcp#" + url.PathEscape(text(r, over, found.Until))}
+	}
+	if r.Method == http.MethodGet {
+		p.lists.took(profile, gateconfig.ByPage, *found)
 	}
 	fmt.Fprintln(w, base64.StdEncoding.EncodeToString([]byte(strings.Join(links, "\n")+"\n")))
 }

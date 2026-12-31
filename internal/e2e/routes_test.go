@@ -95,7 +95,7 @@ func TestRoutes(t *testing.T) {
 		m, err := remote.Connect(ctx, "node", f.Nodes[i].SSH, key, f.Nodes[i].HostKey)
 		w.ok(err)
 		defer m.Close()
-		_, err = m.Run(ctx, command, nil)
+		_, err = m.Run(ctx, command, nil, nil)
 		w.ok(err)
 	}
 	str := func(s string) *string { return &s }

@@ -1,7 +1,12 @@
 // Package gateconfig is the file that the panel writes and the gate of a node reads.
 package gateconfig
 
-import "time"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"time"
+)
 
 // Config is the whole file.
 type Config struct {
@@ -47,6 +52,23 @@ type List struct {
 	Page    string   `json:"page,omitempty"`  // the secret part of the address that has all this for ordinary apps
 	Servers []Server `json:"servers"`
 }
+
+// Mark changes with everything an app learns from a list. It is the same on every node that knows the list.
+func (l List) Mark() string {
+	l.Page, l.Spent = "", false
+	data, _ := json.Marshal(l) // strings only
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:8])
+}
+
+// Taken is the last time an app has asked for a list. The gate writes down one for every phone of a profile.
+type Taken struct {
+	At   int64  `json:"at"`
+	Mark string `json:"mark"` // of what it has got
+}
+
+// ByPage stands in the place of the number of a phone for apps that take their links from the page of a profile.
+const ByPage = "page"
 
 // Server is an entry of a node for a profile.
 type Server struct {

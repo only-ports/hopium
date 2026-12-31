@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -85,6 +86,7 @@ func TestListByAmneziaWG(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.lists.set(example())
+	s.lists.path = filepath.Join(t.TempDir(), "taken.json")
 	s.run()
 	secret := func(name string, phone int) []byte {
 		text, _ := s.users(name)[phone-1].Settings["shared_key"].(string)
@@ -113,6 +115,19 @@ func TestListByAmneziaWG(t *testing.T) {
 		t.Error("a foreign name:", status)
 	}
 	works(t, second, "anna") // everything else goes on as before
+	// The panel finds out who has the present list, also after the gate has started anew.
+	again := newLists(example(), s.lists.path)
+	if x := again.taken["anna"]["2"]; len(again.taken) != 1 || len(again.taken["anna"]) != 1 || x.Mark != example().Lists["anna"].Mark() || time.Since(time.Unix(x.At, 0)) > time.Minute {
+		t.Errorf("%+v", again.taken)
+	}
+	changed := example().Lists["anna"]
+	changed.Page, changed.Spent = "x", true
+	if changed.Mark() != example().Lists["anna"].Mark() {
+		t.Error("an app does not see these")
+	}
+	if changed.Until = "2027-03-01"; changed.Mark() == example().Lists["anna"].Mark() {
+		t.Error("an app has to see this")
+	}
 }
 
 func TestListByPlacebo(t *testing.T) {
@@ -149,7 +164,7 @@ profiles:
 		}
 		entry.Users = append(entry.Users, gateconfig.User{Name: p.ID + "|home", Account: account("anna"), Settings: users[0]})
 	}
-	l := newLists(example())
+	l := newLists(example(), "")
 	started, err := newPlacebo(entry, gateconfig.Config{Xray: xrayStand(t)}, l)
 	if err != nil {
 		t.Fatal(err)

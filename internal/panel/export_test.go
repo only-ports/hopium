@@ -6,6 +6,7 @@ import (
 	"reflect"
 
 	"github.com/only-ports/hopium/internal/api"
+	"github.com/only-ports/hopium/internal/gateconfig"
 )
 
 // Mismatch compares the calls that the pages know with the ones that are served.
@@ -34,6 +35,12 @@ func (p *Panel) Daily(ctx context.Context) { p.daily(ctx) }
 func (p *Panel) Count(server string, counters map[string]int64) error {
 	return p.store.AddTraffic(p.Now(), server, counters)
 }
+
+// Marks are those of the present lists.
+func (p *Panel) Marks() map[string]string { return p.marksNow(p.app()) }
+
+// Took is what a look at a server finds out about apps.
+func (p *Panel) Took(now map[string]map[string]gateconfig.Taken) { p.took(now) }
 
 // UseTelegram sends the calls to another address until the returned function is called.
 func UseTelegram(address string) func() {

@@ -30,6 +30,8 @@ Removing the server deletes everything from the table. BBR and the open ports st
 
 If the server has changed since the plan was made, nothing is done.
 
+The script on the server says what it is doing, and the page of the server shows every step while it goes and after that.
+
 ## What clients learn by themselves
 
 The gate of a server knows the list of every profile: all its entries, also those on other servers. The
@@ -42,6 +44,8 @@ new list while at least one of the old entries still works. Links that were give
   or AmneziaWG. Whoever breaks into one of these can use the profiles on all servers.
 - `replace-keys` cuts the old link off at once. With it the way to the list is gone too, so that person needs the new link.
 - An entry of VLESS can be in a list, but the list can not be asked for through it.
+- The gate writes down when an app of a profile has taken the list and which one, in `/run/hopium-node`. So the panel can show
+  who still has the old settings.
 
 [How an app asks](list.md) is for those who write one.
 

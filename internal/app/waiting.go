@@ -101,7 +101,6 @@ func (a *App) Bring(ctx context.Context, id string) error {
 	if v.plan.Empty() {
 		return a.remember(id, v.data)
 	}
-	a.step("apply")
 	return a.put(ctx, v)
 }
 

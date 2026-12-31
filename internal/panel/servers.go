@@ -64,6 +64,7 @@ func (p *Panel) everything() (api.State, error) {
 		out.Protocols = append(out.Protocols, toProtocol(m))
 	}
 	slices.SortFunc(out.Protocols, func(a, b api.Protocol) int { return strings.Compare(a.ID, b.ID) })
+	marks := p.marksNow(a)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, n := range f.Nodes {
@@ -73,6 +74,7 @@ func (p *Panel) everything() (api.State, error) {
 		}
 		if j := p.jobs[n.ID]; j != nil {
 			now := *j
+			now.Steps = slices.Clone(j.Steps) // the last one still changes
 			s.Job = &now
 		}
 		for _, e := range n.Active() {
@@ -101,7 +103,7 @@ func (p *Panel) everything() (api.State, error) {
 	}
 	for _, x := range f.Profiles {
 		one := api.Profile{ID: x.ID, Name: x.Title(), Group: x.Group, Off: x.Off, Connected: came[x.ID], Page: pages[x.ID], PhonesGiven: x.Given,
-			OwnRoutes: x.Routes != nil, OwnUntil: !x.Until.IsZero(), Traffic: x.Traffic.String(), Limit: x.Traffic.Bytes, Used: count.profiles[x.ID], Spent: count.spent[x.ID]}
+			OwnRoutes: x.Routes != nil, OwnUntil: !x.Until.IsZero(), Traffic: x.Traffic.String(), Limit: x.Traffic.Bytes, Used: count.profiles[x.ID], Spent: count.spent[x.ID], Taken: p.takenBy(x, marks)}
 		if until := f.UntilOf(x); !until.IsZero() {
 			one.Until, one.Ended = until.Format(time.DateOnly), !p.Now().Before(node.End(f, x))
 		}
@@ -250,6 +252,7 @@ func (p *Panel) lookNow(ctx context.Context, id string) (api.Look, error) {
 		s := seen.State
 		out.OS, out.Arch, out.Tested, out.BBR = s.OS, s.Arch, s.Tested(), s.Congestion == "bbr"
 		out.State = "empty"
+		p.took(s.Asked)
 		if s.List != nil {
 			out.State, out.Xray = "works", s.List.Xray
 			for _, u := range s.Units {
@@ -356,27 +359,32 @@ func (p *Panel) do(ctx context.Context, id, name string, j *api.Job, work func(c
 	if err := p.keepJob(id, *j); err != nil {
 		p.Log.Println("job:", err)
 	}
-	step := func(s string) {
+	a := p.app()
+	a.Step = func(code string, values map[string]string) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		j.Step = s
+		j.Steps = stepped(j.Steps, p.Now().UnixMilli(), code, values)
 	}
-	a := p.app()
-	a.Step = step
 	failed := work(ctx, a)
+	p.mu.Lock()
+	j.Steps = ended(j.Steps, p.Now().UnixMilli(), failed != nil)
+	p.mu.Unlock()
 	gone := j.Kind == "remove" && failed == nil
 	if !gone {
-		step("look")
+		if failed == nil {
+			a.Step("look", nil)
+		}
 		if _, err := p.lookNow(ctx, id); err != nil {
 			p.Log.Println("look:", err)
 		}
 	}
 	p.mu.Lock()
-	j.State, j.Problems, j.Step, j.Ended = "done", problems(failed), "", p.Now().Unix()
+	j.State, j.Problems, j.Ended = "done", problems(failed), p.Now().Unix()
+	j.Steps = ended(j.Steps, p.Now().UnixMilli(), false)
 	if failed != nil {
 		j.State = "failed"
 	}
-	done := *j
+	done := *j // nobody changes it any more
 	if gone {
 		delete(p.jobs, id)
 		delete(p.looks, id)
@@ -401,7 +409,44 @@ func (p *Panel) do(ctx context.Context, id, name string, j *api.Job, work func(c
 	return failed
 }
 
+// stepped adds a step. The one before is over then.
+func stepped(steps []api.JobStep, now int64, code string, values map[string]string) []api.JobStep {
+	if n := len(steps); n > 0 {
+		last := &steps[n-1]
+		switch code {
+		case last.Code:
+			if code == "upload" { // some more has been sent
+				last.Values = values
+				return steps
+			}
+		case "lists-wait": // that was tried just now
+			last.Code, last.IsTrouble, last.Ended = code, true, now
+			return steps
+		case "back":
+			last.IsTrouble = true
+		}
+		if last.Ended == 0 {
+			last.Ended = now
+		}
+	}
+	return append(steps, api.JobStep{Code: code, Values: values, Started: now})
+}
+
+// ended closes the last step. When the job has failed and nothing was taken back, it is the one that did not work.
+func ended(steps []api.JobStep, now int64, isFailed bool) []api.JobStep {
+	if n := len(steps); n > 0 && steps[n-1].Ended == 0 {
+		steps[n-1].Ended = now
+		steps[n-1].IsTrouble = isFailed && steps[n-1].Code != "back"
+	}
+	return steps
+}
+
+func stepsOption(server string) string { return "steps:" + server }
+
 func (p *Panel) keepJob(id string, j api.Job) error {
+	if err := p.store.SetOption(stepsOption(id), filled(j.Steps)); err != nil {
+		return err
+	}
 	text, err := json.Marshal(filled(j.Problems))
 	if err != nil {
 		return err
@@ -418,6 +463,9 @@ func (p *Panel) recallJobs() error {
 	for _, old := range list {
 		j := &api.Job{Kind: old.Kind, State: old.State, Started: old.Started.Unix(), Ended: old.Ended.Unix()}
 		if err := json.Unmarshal(old.Problems, &j.Problems); err != nil {
+			return err
+		}
+		if err := p.store.Option(stepsOption(old.Server), &j.Steps); err != nil {
 			return err
 		}
 		if j.State == "running" {

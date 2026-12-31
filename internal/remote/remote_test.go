@@ -131,13 +131,17 @@ func TestConnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Close()
-	if out, err := m.Run(t.Context(), "hello", strings.NewReader("more")); out != "hello\nmore" || err != nil {
+	if out, err := m.Run(t.Context(), "hello", strings.NewReader("more"), nil); out != "hello\nmore" || err != nil {
 		t.Errorf("%q %v", out, err)
 	}
-	if _, err := m.Run(t.Context(), "fail", nil); problem.Code(err) != "node-command" || !strings.Contains(err.Error(), "it is broken") {
+	var said []string
+	if _, err := m.Run(t.Context(), "one\ntwo", strings.NewReader("three\nno end"), func(line string) { said = append(said, line) }); err != nil || strings.Join(said, ",") != "one,two,three" {
+		t.Errorf("%q %v", said, err)
+	}
+	if _, err := m.Run(t.Context(), "fail", nil, nil); problem.Code(err) != "node-command" || !strings.Contains(err.Error(), "it is broken") {
 		t.Error(err)
 	}
-	if _, err := m.Run(t.Context(), "lost", nil); problem.Code(err) != "ssh-lost" {
+	if _, err := m.Run(t.Context(), "lost", nil, nil); problem.Code(err) != "ssh-lost" {
 		t.Error(err)
 	}
 
@@ -146,7 +150,7 @@ func TestConnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer user.Close()
-	if out, err := user.Run(t.Context(), "it's", nil); out != `sudo -n sh -c 'it'\''s'`+"\n" || err != nil {
+	if out, err := user.Run(t.Context(), "it's", nil, nil); out != `sudo -n sh -c 'it'\''s'`+"\n" || err != nil {
 		t.Errorf("%q %v", out, err)
 	}
 }

@@ -130,6 +130,35 @@ func (a *App) lists(f *fleet.Fleet, n *fleet.Node) (map[string]gateconfig.List, 
 	return out, nil
 }
 
+// Marks tells what the lists of all profiles look like now, by their ids, to compare them with what apps have taken.
+func (a *App) Marks() (map[string]string, error) {
+	if err := a.load(); err != nil {
+		return nil, err
+	}
+	_, f, err := a.edit()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, n := range f.Nodes {
+		in, err := a.applied(n.ID)
+		if err != nil {
+			return nil, err
+		}
+		if in == nil || in.Node(n.ID) == nil {
+			continue
+		}
+		lists, err := a.lists(in, in.Node(n.ID))
+		if err != nil {
+			return nil, err
+		}
+		for id, l := range lists {
+			out[id] = l.Mark()
+		}
+	}
+	return out, nil
+}
+
 // listOf adds the entries of one server for a profile.
 func (a *App) listOf(to []gateconfig.Server, at place, id string) ([]gateconfig.Server, error) {
 	p := at.in.Profile(id)
@@ -163,7 +192,11 @@ func (a *App) listOf(to []gateconfig.Server, at place, id string) ([]gateconfig.
 
 // put carries a plan out and remembers what the server works by now.
 func (a *App) put(ctx context.Context, v *visit) error {
-	if err := node.Apply(ctx, v.machine, v.plan); err != nil {
+	tell := a.step
+	if v.isAside {
+		tell = func(string, ...any) {}
+	}
+	if err := node.Apply(ctx, v.machine, v.plan, tell); err != nil {
 		return err
 	}
 	if v.plan.Remove {
@@ -188,7 +221,9 @@ func (a *App) spread(ctx context.Context, except ...string) {
 		} else if lists, err := a.lists(in, in.Node(n.ID)); err != nil || lists == nil {
 			continue
 		}
+		a.step("lists", "node", n.Title())
 		if err := a.renew(ctx, n); err != nil {
+			a.step("lists-wait", "node", n.Title())
 			a.say("%s", problem.New("lists-wait", "node", n.Title()).Text())
 		}
 	}
@@ -201,7 +236,7 @@ func (a *App) renew(ctx context.Context, n *fleet.Node) error {
 		return err
 	}
 	defer m.Close()
-	v := &visit{node: n, machine: m}
+	v := &visit{node: n, machine: m, isAside: true}
 	if v.state, err = node.Look(ctx, m); err != nil || v.state.List == nil {
 		return err
 	}

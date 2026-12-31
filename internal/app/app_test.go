@@ -26,7 +26,9 @@ func silent(context.Context, *fleet.Node) (remote.Machine, error) {
 // bare is a machine without Hopium.
 type bare struct{ look string }
 
-func (b bare) Run(context.Context, string, io.Reader) (string, error) { return b.look, nil }
+func (b bare) Run(context.Context, string, io.Reader, func(string)) (string, error) {
+	return b.look, nil
+}
 func (bare) DialContext(context.Context, string, string) (net.Conn, error) {
 	return nil, os.ErrDeadlineExceeded
 }

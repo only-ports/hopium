@@ -311,6 +311,36 @@ func TestBundle(t *testing.T) {
 	}
 }
 
+// told is a node that says what it does and takes what it gets.
+type told struct{ answer }
+
+func (told) Run(_ context.Context, _ string, stdin io.Reader, said func(string)) (string, error) {
+	_, err := io.Copy(io.Discard, stdin)
+	for _, line := range []string{"noise", "STEP check", "STEP ports 443/tcp, 443/udp", "RESULT applied"} {
+		said(line)
+	}
+	return "STEP check\nRESULT applied\n", err
+}
+
+func TestSteps(t *testing.T) {
+	var got []string
+	sent, last := 0, 0
+	err := Apply(t.Context(), told{}, plan(t, &State{Systemd: true, Files: map[string]string{xrayBinary: "-"}}, small), func(code string, values ...any) {
+		if code != "upload" {
+			got = append(got, fmt.Sprint(code, values))
+			return
+		}
+		sent++
+		if values[1].(int) < last || values[3].(int) < values[1].(int) {
+			t.Error(values)
+		}
+		last = values[1].(int)
+	})
+	if err != nil || sent < 2 || last == 0 || !slices.Equal(got, []string{"check[detail ]", "ports[detail 443/tcp, 443/udp]"}) {
+		t.Error(err, sent, last, got)
+	}
+}
+
 func TestResult(t *testing.T) {
 	p := &Plan{Name: "One"}
 	for out, want := range map[string]string{
@@ -330,7 +360,11 @@ func TestState(t *testing.T) {
 		"UNIT hopium-node-xray.service active 12", "UNIT hopium-node-gate.service inactive 0",
 		"FILE abc /usr/local/lib/hopium-node/xray", "LIST " + base64.StdEncoding.EncodeToString([]byte(`{"node":"one"}`)),
 		`LISTEN tcp 443 0.0.0.0:443 users:(("nginx",pid=12,fd=6),("nginx",pid=13,fd=6))`, "LISTEN udp 53 127.0.0.1:53",
+		"TAKEN " + base64.StdEncoding.EncodeToString([]byte(`{"anna":{"2":{"at":7,"mark":"m"}}}`)),
 	}, "\n"), now)
+	if x := s.Asked["anna"]["2"]; x.At != 7 || x.Mark != "m" {
+		t.Errorf("%+v", s.Asked)
+	}
 	if s.OS != "Debian GNU/Linux 12 (bookworm)" || !s.Tested() || s.Clock != 90*time.Second || !s.Systemd || s.List.Node != "one" ||
 		!s.Units[xrayUnit].Active || s.Units[gateUnit].Active || s.Files[xrayBinary] != "abc" {
 		t.Errorf("%+v", s)
@@ -373,8 +407,8 @@ func TestTraffic(t *testing.T) {
 // answer is a site that a node opens.
 type answer struct{ config *tls.Config }
 
-func (answer) Run(context.Context, string, io.Reader) (string, error) { return "", nil }
-func (answer) Close() error                                           { return nil }
+func (answer) Run(context.Context, string, io.Reader, func(string)) (string, error) { return "", nil }
+func (answer) Close() error                                                         { return nil }
 func (a answer) DialContext(context.Context, string, string) (net.Conn, error) {
 	if a.config == nil {
 		return nil, errors.New("no route")

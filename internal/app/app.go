@@ -53,9 +53,9 @@ type App struct {
 	// Lookup finds the addresses of a name.
 	Lookup func(ctx context.Context, name string) ([]string, error)
 
-	Web  *http.Client      // for lists of filters
-	Wait time.Duration     // for another command that works in this folder
-	Step func(name string) // is told what is being done: connect, programs or apply
+	Web  *http.Client                                // for lists of filters
+	Wait time.Duration                               // for another command that works in this folder
+	Step func(code string, values map[string]string) // is told what is being done, see the texts of the pages
 
 	mods module.Set
 	seed keys.Seed
@@ -81,10 +81,15 @@ func (a *App) say(format string, args ...any) {
 	fmt.Fprintf(a.Out, format+"\n", args...)
 }
 
-func (a *App) step(name string) {
-	if a.Step != nil {
-		a.Step(name)
+func (a *App) step(code string, values ...any) {
+	if a.Step == nil {
+		return
 	}
+	named := map[string]string{}
+	for i := 0; i+1 < len(values); i += 2 {
+		named[fmt.Sprint(values[i])] = fmt.Sprint(values[i+1])
+	}
+	a.Step(code, named)
 }
 
 // load reads the secrets and the protocols.
@@ -290,7 +295,6 @@ func (a *App) planFor(ctx context.Context, s *node.State, f *fleet.Fleet, data [
 	}
 	w := node.Wanted{Config: c, Description: data}
 	if !c.Empty {
-		a.step("programs")
 		if w.Xray, w.Gate, err = a.Programs(ctx, s.Arch); err != nil {
 			return nil, nil, err
 		}

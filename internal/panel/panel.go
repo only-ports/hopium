@@ -17,6 +17,7 @@ import (
 
 	"github.com/only-ports/hopium/internal/api"
 	"github.com/only-ports/hopium/internal/app"
+	"github.com/only-ports/hopium/internal/gateconfig"
 	"github.com/only-ports/hopium/internal/login"
 	"github.com/only-ports/hopium/internal/problem"
 	"github.com/only-ports/hopium/internal/store"
@@ -59,6 +60,11 @@ type Panel struct {
 		list []api.Waiting
 		held int // access is on its way to the servers, for a moment they do not know it yet
 	}
+	taken map[string]map[string]gateconfig.Taken // what apps have, by the id of a profile and the number of a phone
+	marks struct {                               // of the lists as they are now, as long as no file has changed
+		key string
+		now map[string]string
+	}
 	work sync.WaitGroup
 
 	whole  sync.RWMutex         // held by calls, restoring a backup needs the panel for itself
@@ -87,6 +93,9 @@ func New(o Options) (*Panel, error) {
 		return nil, err
 	}
 	if p.cookie, err = p.cookieName(); err != nil {
+		return nil, errors.Join(err, p.store.Close())
+	}
+	if err := p.store.Option(takenOption, &p.taken); err != nil {
 		return nil, errors.Join(err, p.store.Close())
 	}
 	if err := p.recallJobs(); err != nil {

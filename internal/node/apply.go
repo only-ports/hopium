@@ -7,6 +7,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -22,20 +23,46 @@ var applyScript []byte
 // /tmp may be small and lives in memory on some systems.
 const unpackAndRun = `d=$(mktemp -d /var/tmp/hopium-node.XXXXXX) && tar -C "$d" -xzf - && bash "$d/apply.sh" "$d" || true`
 
-// Apply carries a plan out. Either all of it works or the node stays as it was.
-func Apply(ctx context.Context, m remote.Machine, p *Plan) error {
+// Apply carries a plan out. Either all of it works or the node stays as it was. Tell hears what is being done: upload with
+// the bytes that are on their way, and then what the script on the node says.
+func Apply(ctx context.Context, m remote.Machine, p *Plan, tell func(code string, values ...any)) error {
 	data, err := p.bundle()
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute) // a slow line and forty megabytes
 	defer cancel()
-	out, err := m.Run(ctx, unpackAndRun, bytes.NewReader(data))
+	tell("upload", "sent", 0, "size", len(data))
+	out, err := m.Run(ctx, unpackAndRun, &upload{Reader: bytes.NewReader(data), size: len(data), tell: tell}, func(line string) {
+		if step, ok := strings.CutPrefix(line, "STEP "); ok {
+			code, detail, _ := strings.Cut(step, " ")
+			tell(code, "detail", strings.TrimSpace(detail))
+		}
+	})
 	if err != nil {
 		return err
 	}
 	return p.result(out)
 }
+
+// upload tells how much of the data has been taken.
+type upload struct {
+	*bytes.Reader
+	size, told int
+	tell       func(code string, values ...any)
+}
+
+func (u *upload) Read(b []byte) (int, error) {
+	n, err := u.Reader.Read(b)
+	if sent := u.size - u.Len(); n > 0 && (sent-u.told > u.size/50 || sent == u.size) {
+		u.told = sent
+		u.tell("upload", "sent", sent, "size", u.size)
+	}
+	return n, err
+}
+
+// WriteTo of the reader inside would hand over everything at once.
+func (u *upload) WriteTo(w io.Writer) (int64, error) { return io.Copy(w, struct{ io.Reader }{u}) }
 
 func (p *Plan) result(out string) error {
 	_, last, found := strings.Cut("\n"+strings.TrimSpace(out), "\nRESULT ")

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/only-ports/hopium/internal/gateconfig"
 	"github.com/only-ports/hopium/internal/remote"
 )
 
@@ -30,6 +31,9 @@ type State struct {
 	Listeners   []Listener
 	List        *List  // nil when Hopium was never here
 	Description []byte // that was applied last
+
+	// Asked tells when apps have taken the list, by the id of a profile and the number of a phone.
+	Asked map[string]map[string]gateconfig.Taken
 
 	open []string // what the firewall lets through, as it writes it
 }
@@ -66,7 +70,7 @@ func run(ctx context.Context, m remote.Machine, name string, args ...string) (st
 	if err != nil {
 		return "", err
 	}
-	return m.Run(ctx, strings.Join(append([]string{"bash -s --", name}, args...), " "), bytes.NewReader(text))
+	return m.Run(ctx, strings.Join(append([]string{"bash -s --", name}, args...), " "), bytes.NewReader(text), nil)
 }
 
 func parseState(text string, now time.Time) *State {
@@ -101,6 +105,10 @@ func parseState(text string, now time.Time) *State {
 			var l List
 			if data, err := base64.StdEncoding.DecodeString(rest); err == nil && json.Unmarshal(data, &l) == nil {
 				s.List = &l
+			}
+		case kind == "TAKEN":
+			if data, err := base64.StdEncoding.DecodeString(rest); err == nil {
+				_ = json.Unmarshal(data, &s.Asked)
 			}
 		case kind == "DESCRIPTION":
 			s.Description, _ = base64.StdEncoding.DecodeString(rest)

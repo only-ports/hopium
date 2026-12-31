@@ -318,10 +318,19 @@ type Change struct {
 type Job struct {
 	Kind     string    `json:"kind" ts:"\"apply\" | \"remove\""`
 	State    string    `json:"state" ts:"\"queued\" | \"running\" | \"done\" | \"failed\""`
-	Step     string    `json:"step" ts:"\"\" | \"connect\" | \"programs\" | \"apply\" | \"look\""`
+	Steps    []JobStep `json:"steps"` // what was done and is being done, in this order
 	Problems []Problem `json:"problems"`
 	Started  int64     `json:"started"`
 	Ended    int64     `json:"ended"`
+}
+
+// JobStep is a part of a job. The times are in milliseconds.
+type JobStep struct {
+	Code      string            `json:"code"`   // has a text in the pages
+	Values    map[string]string `json:"values"` // like the address, or how much has been sent
+	Started   int64             `json:"started"`
+	Ended     int64             `json:"ended"`     // or 0
+	IsTrouble bool              `json:"isTrouble"` // it did not work
 }
 
 // Group is profiles with the same routes.
@@ -368,7 +377,16 @@ type Profile struct {
 	Servers     []string `json:"servers"`
 	Connected   bool     `json:"connected"` // somebody has come with it once
 	PhonesGiven []int    `json:"phonesGiven"`
-	Page        string   `json:"page"` // one address for ordinary apps that renews itself, or empty
+	Page        string   `json:"page"`  // one address for ordinary apps that renews itself, or empty
+	Taken       []Taken  `json:"taken"` // by the apps that renew their settings by themselves
+}
+
+// Taken is when an app has taken the settings of a profile from a server the last time.
+type Taken struct {
+	Phone int   `json:"phone"` // 1 to 3 when it is known, otherwise 0
+	Page  bool  `json:"page"`  // by the address for ordinary apps
+	At    int64 `json:"at"`
+	Fresh bool  `json:"fresh"` // nothing has changed since then
 }
 
 // NewServer is a machine to add.

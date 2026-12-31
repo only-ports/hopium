@@ -19,7 +19,7 @@ func TestPages(t *testing.T) {
 		if change != nil {
 			change(&l)
 		}
-		p := pages{"one.example.com", newLists(gateconfig.Config{Lists: map[string]gateconfig.List{"anna": l, "none": {ID: "none"}}})}
+		p := pages{"one.example.com", newLists(gateconfig.Config{Lists: map[string]gateconfig.List{"anna": l, "none": {ID: "none"}}}, "")}
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.Header.Set("Accept", accept)
 		r.Header.Set("Accept-Language", "ru-RU,ru;q=0.9")

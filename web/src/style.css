@@ -1216,6 +1216,10 @@ time.row-note {
   display: grid;
 }
 
+p + div > .progress {
+  padding-block-start: 8px;
+}
+
 /* One line leads through all steps. */
 .progress li {
   display: flex;
@@ -1253,6 +1257,25 @@ time.row-note {
 
 .progress .done .icon {
   color: var(--good);
+}
+
+.progress .failed {
+  color: var(--danger);
+}
+
+.progress .failed .step-mark {
+  border-color: transparent;
+  background: var(--danger-soft);
+}
+
+.progress-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- Steps of a new server ---------- */
@@ -2407,6 +2430,13 @@ a:hover > .net-name {
 
 .stats dd .muted {
   font-weight: 400;
+}
+
+.taken {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
 }
 
 .stats a {

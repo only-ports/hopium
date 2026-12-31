@@ -46,6 +46,7 @@ type Paths struct {
 	Xray       string // the program
 	API        string // the socket that controls Xray
 	State      string // the gate writes here what it has read
+	Taken      string // and here who has asked for a list
 }
 
 // Read reads the config of the gate.
@@ -95,7 +96,7 @@ func open(c gateconfig.Config, l *lists) ([]server, error) {
 func Check(path string) error {
 	c, _, err := Read(path)
 	if err == nil {
-		_, err = open(c, newLists(c))
+		_, err = open(c, newLists(c, ""))
 	}
 	return err
 }
@@ -106,7 +107,7 @@ func Run(ctx context.Context, p Paths, reload <-chan os.Signal) error {
 	if err != nil {
 		return err
 	}
-	l := newLists(c)
+	l := newLists(c, p.Taken)
 	servers, err := open(c, l)
 	if err != nil {
 		return err
@@ -167,14 +168,17 @@ func Run(ctx context.Context, p Paths, reload <-chan os.Signal) error {
 
 // say writes which config is in use, so that applying can wait for it.
 func (p Paths) say(sum string) {
-	tmp := p.State + ".new"
-	err := os.WriteFile(tmp, []byte(sum+"\n"), 0o600)
-	if err == nil {
-		err = os.Rename(tmp, p.State)
-	}
-	if err != nil {
+	if err := replaceFile(p.State, []byte(sum+"\n")); err != nil {
 		log.Println(err)
 	}
+}
+
+// replaceFile never leaves a half of a file.
+func replaceFile(path string, data []byte) error {
+	if err := os.WriteFile(path+".new", data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".new", path)
 }
 
 func replace(servers []server, was, now gateconfig.Config) error {

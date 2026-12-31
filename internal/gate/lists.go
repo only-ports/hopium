@@ -8,10 +8,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
+	"maps"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -30,15 +34,47 @@ const (
 // lists are the servers of every profile. They are renewed while the gate runs.
 type lists struct {
 	now atomic.Pointer[map[string]gateconfig.List]
+
+	path  string // where the panel finds who has asked, or empty
+	mu    sync.Mutex
+	taken map[string]map[string]gateconfig.Taken // by the id of a profile and the number of a phone
 }
 
-func newLists(c gateconfig.Config) *lists {
-	l := &lists{}
+func newLists(c gateconfig.Config, path string) *lists {
+	l := &lists{path: path, taken: map[string]map[string]gateconfig.Taken{}}
+	if data, err := os.ReadFile(path); err == nil {
+		var old map[string]map[string]gateconfig.Taken
+		if json.Unmarshal(data, &old) == nil && old != nil { // a new start of the gate forgets nothing
+			l.taken = old
+		}
+	}
 	l.set(c)
 	return l
 }
 
 func (l *lists) set(c gateconfig.Config) { l.now.Store(&c.Lists) }
+
+// took writes down that an app has a list now.
+func (l *lists) took(profile, phone string, list gateconfig.List) {
+	if l.path == "" {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	known := *l.now.Load()
+	maps.DeleteFunc(l.taken, func(id string, _ map[string]gateconfig.Taken) bool { _, ok := known[id]; return !ok })
+	if l.taken[profile] == nil {
+		l.taken[profile] = map[string]gateconfig.Taken{}
+	}
+	l.taken[profile][phone] = gateconfig.Taken{At: time.Now().Unix(), Mark: list.Mark()}
+	data, err := json.Marshal(l.taken)
+	if err == nil {
+		err = replaceFile(l.path, data)
+	}
+	if err != nil {
+		log.Println(err)
+	}
+}
 
 // asked is who asks and through which entry.
 type asked struct {
@@ -116,5 +152,6 @@ func (l *lists) reply(r *http.Request, who asked) (int, []byte) {
 	if err != nil {
 		return http.StatusInternalServerError, nil
 	}
+	l.took(profile, strconv.Itoa(who.phone), list)
 	return http.StatusOK, data
 }

@@ -94,10 +94,18 @@ export interface Look {
   advice: Problem[];
 }
 
+export interface JobStep {
+  code: string;
+  values: Record<string, string>;
+  started: number;
+  ended: number;
+  isTrouble: boolean;
+}
+
 export interface Job {
   kind: "apply" | "remove";
   state: "queued" | "running" | "done" | "failed";
-  step: "" | "connect" | "programs" | "apply" | "look";
+  steps: JobStep[];
   problems: Problem[];
   started: number;
   ended: number;
@@ -162,6 +170,13 @@ export interface Group {
   used: number;
 }
 
+export interface Taken {
+  phone: number;
+  page: boolean;
+  at: number;
+  fresh: boolean;
+}
+
 export interface Profile {
   id: string;
   name: string;
@@ -180,6 +195,7 @@ export interface Profile {
   connected: boolean;
   phonesGiven: number[];
   page: string;
+  taken: Taken[];
 }
 
 export interface Field {

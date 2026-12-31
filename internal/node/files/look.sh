@@ -25,6 +25,7 @@ done
 done
 [ ! -f "$list" ] || echo "LIST $(base64 -w0 < "$list")"
 [ ! -f "${list%/*}/description.yaml" ] || echo "DESCRIPTION $(gzip -c "${list%/*}/description.yaml" | base64 -w0)"
+[ ! -f /run/hopium-node/taken.json ] || echo "TAKEN $(base64 -w0 < /run/hopium-node/taken.json)"
 if command -v ufw > /dev/null && ufw status | grep -q '^Status: active'; then
     echo "FIREWALL ufw"
     ufw status | awk '$2 == "ALLOW" || $2 == "LIMIT" {print "OPEN", $1}'

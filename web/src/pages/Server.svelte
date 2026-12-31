@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Entry } from "../api.ts";
   import { call } from "../call.ts";
+  import JobLog from "../changes/JobLog.svelte";
   import { fleet, hasAlso, healthOf, isBad, isBlocking, isWaiting, networksOf, rivalOf, siteOf } from "../fleet.svelte.ts";
   import { unfold } from "../motion.ts";
   import Actions from "../parts/Actions.svelte";
@@ -40,8 +41,7 @@
   /** Nobody gets in while the firewall is closed, so this comes before everything else. */
   const closed = $derived(look?.advice.find((a) => a.code === "advice-firewall"));
   const advice = $derived(look?.advice.filter((a) => a !== closed && !isBlocking(a)) ?? []);
-  const steps = ["connect", "programs", "apply", "look"] as const;
-  const at = $derived(steps.indexOf((job?.step || "connect") as (typeof steps)[number]));
+  let isLogOpen = $state(false);
 
   const improving = new Task();
   let improved = $state("");
@@ -155,26 +155,22 @@
 {#snippet actions()}
   <button class="button secondary" type="button" disabled={isLooking || isBusy || checking.busy} aria-busy={isLooking || checking.busy} onclick={checkAll}><Icon name={isLooking || checking.busy ? "loader" : "refresh"} />{t("server.check")}</button>
 {/snippet}
+{#snippet logToggle()}<button class="button secondary" type="button" aria-expanded={isLogOpen} onclick={() => (isLogOpen = !isLogOpen)}>{t(isLogOpen ? "job.hide" : "job.show")}</button>{/snippet}
 {#snippet addEntry()}<button class="button secondary" type="button" disabled={isBusy} onclick={() => openEntry()}><Icon name="plus" />{t("add")}</button>{/snippet}
 
 <Page title={server.name} back={{ label: t("servers.title"), href: "/servers" }} {status} {actions} {more} onrename={isBusy ? undefined : openEdit}>
   {#if job && isBusy}
     <div transition:unfold>
       <Section title={t(job.kind === "remove" ? "health.removing" : "job.title")} icon="sliders" note={job.kind === "remove" ? undefined : t("job.about")}>
-        {#if job.kind === "remove"}
-          <p class="waiting" role="status"><Icon name="loader" />{t("server.removing")}</p>
-        {:else}
-          <ol class="progress" role="status">
-            {#each steps as one, i (one)}
-              <li class={i < at ? "done" : i === at ? "now" : "later"}><span class="step-mark">{#if i < at}<Icon name="check" size={14} />{:else if i === at}<Icon name="loader" size={14} />{:else}{i + 1}{/if}</span>{t(`job.${one}`)}</li>
-            {/each}
-          </ol>
-        {/if}
+        {#if !job.steps.length}
+          <p class="waiting" role="status"><Icon name="loader" />{t(job.kind === "remove" ? "server.removing" : job.state === "queued" ? "changes.queued" : "changes.running")}</p>
+        {:else}<JobLog {job} />{/if}
       </Section>
     </div>
   {:else}
     {#if job?.state === "failed"}
       <Callout level="danger"><p><b>{t(job.kind === "remove" ? "job.notRemoved" : "job.failed")}</b></p>{#each job.problems as p, i (i)}<p>{words.problem(p)}</p>{/each}</Callout>
+      {#if job.steps.length}<Section title={t("job.log")} icon="history"><JobLog {job} /></Section>{/if}
     {/if}
     {#if look?.problems.length}<Problems list={look.problems} level={look.state === "unreachable" ? "danger" : "warning"} />{/if}
     <Problems list={look?.advice.filter(isBlocking) ?? []} level="warning" />
@@ -248,6 +244,12 @@
     </Section>
   {/if}
   <Problems list={checking.problems} level="warning" />
+  {#if job?.state === "done" && job.steps.length}
+    <Section title={t("job.log")} icon="history" actions={logToggle}>
+      <p class="muted">{words.moment(job.ended)}, {t("job.took", { n: words.number(Math.max(1, job.ended - job.started)) })}</p>
+      {#if isLogOpen}<div transition:unfold><JobLog {job} /></div>{/if}
+    </Section>
+  {/if}
   {#if server.fine}<Section title={t("fine.label")} icon="sliders"><pre class="mono small fine-text">{server.fine.trimEnd()}</pre></Section>{/if}
 </Page>
 

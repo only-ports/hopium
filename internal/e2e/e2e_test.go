@@ -51,11 +51,11 @@ type hooked struct {
 	before *func(command string)
 }
 
-func (h hooked) Run(ctx context.Context, command string, stdin io.Reader) (string, error) {
+func (h hooked) Run(ctx context.Context, command string, stdin io.Reader, said func(line string)) (string, error) {
 	if *h.before != nil {
 		(*h.before)(command)
 	}
-	return h.Machine.Run(ctx, command, stdin)
+	return h.Machine.Run(ctx, command, stdin, said)
 }
 
 // nodes are the addresses of the servers.
@@ -116,7 +116,7 @@ func (w *world) give(x app.NewProfile) {
 
 func (w *world) run(command string) string {
 	w.Helper()
-	out, err := w.node.Run(w.Context(), command, nil)
+	out, err := w.node.Run(w.Context(), command, nil, nil)
 	if err != nil {
 		w.Fatal(err)
 	}

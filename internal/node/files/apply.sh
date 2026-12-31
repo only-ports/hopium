@@ -5,6 +5,7 @@
 #   had      "<sha256 or -> <path>" of the state the plan was made for
 #   ports    "<tcp|udp> <port>" that must be open afterwards
 #   restart  units to restart, one per line
+# On the way it says "STEP <code> <detail>".
 # Either everything is applied or the previous state comes back. The last line says what has happened:
 # "RESULT <code> <detail>".
 set -euo pipefail
@@ -23,6 +24,7 @@ gate_unit=hopium-node-gate.service
 units=("$xray_unit" "$gate_unit")
 
 result() { echo "RESULT $*" || true; }
+step() { echo "STEP $*" || true; }
 sha() { if [ -f "$1" ]; then sha256sum < "$1" | cut -d' ' -f1; else echo -; fi; }
 restarts() { grep -qx "$1" "$stage/restart"; }
 
@@ -47,6 +49,7 @@ install -d -m 755 /usr/local/lib
 try=$(mktemp -d /usr/local/lib/hopium-node-try.XXXXXX)
 refused() { result refused "$1: $(tail -n 1 "$stage/test.log")"; exit 4; }
 if [ -s "$stage/want" ]; then
+    step check
     for program in xray hopium-gate; do
         cp "$(pick $lib/$program)" "$try/$program"
         chmod 700 "$try/$program"
@@ -58,6 +61,7 @@ if [ -s "$stage/want" ]; then
     "$try/hopium-gate" check -config "$(pick $etc/gate.json)" > "$stage/test.log" 2>&1 || refused gate
 fi
 
+if [ -s "$stage/want" ]; then step files; else step remove; fi
 backup=$stage/backup.tar
 existing=()
 while read -r _ path; do
@@ -115,6 +119,7 @@ why=
 rollback() {
     trap - ERR
     set +e
+    step back
     [ -n "$why" ] || why=$(complaint)
     if [ ! -s "$stage/restart" ] && [ ${#was_active[@]} -eq ${#units[@]} ]; then
         remove_files
@@ -165,12 +170,14 @@ done < "$stage/had"
 install -m 600 "$stage/want" "$manifest"
 
 if [ -s "$stage/restart" ]; then
+    step restart
     systemctl daemon-reload
     ! restarts "$gate_unit" || rm -f "$run/gate.state"
     for unit in "${units[@]}"; do
         ! restarts "$unit" || { systemctl enable -q "$unit"; systemctl restart "$unit"; }
     done
 fi
+step ports "$(awk '{printf "%s%s/%s", comma, $2, $1; comma = ", "}' "$stage/ports")"
 ready=0
 for _ in $(seq 20); do
     ready=1
@@ -180,6 +187,7 @@ for _ in $(seq 20); do
     sleep 0.5
 done
 [ $ready = 1 ] || { why="Nothing listens on $missing. $(complaint)"; false; }
+step people
 people || false # a failure inside a function would end the script without the way back
 for unit in "${units[@]}"; do systemctl is-active -q "$unit"; done
 trap - ERR

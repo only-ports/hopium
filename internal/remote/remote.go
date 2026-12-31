@@ -22,8 +22,9 @@ import (
 
 // Machine is what the panel needs from a node.
 type Machine interface {
-	// Run runs a command as root and returns what it has written. The error holds what went wrong.
-	Run(ctx context.Context, command string, stdin io.Reader) (string, error)
+	// Run runs a command as root and returns what it has written. The error holds what went wrong. Said gets every line
+	// as soon as it is there, it may be nil.
+	Run(ctx context.Context, command string, stdin io.Reader, said func(line string)) (string, error)
 	// DialContext connects from the node.
 	DialContext(ctx context.Context, network, address string) (net.Conn, error)
 	Close() error
@@ -150,31 +151,51 @@ func (h *host) keepAlive() {
 	}
 }
 
-func (h *host) Run(ctx context.Context, command string, stdin io.Reader) (string, error) {
+// lines is an output that tells every whole line at once.
+type lines struct {
+	all  bytes.Buffer // not embedded: its ReadFrom would go past Write
+	said func(line string)
+	told int
+}
+
+func (l *lines) Write(b []byte) (int, error) {
+	n, err := l.all.Write(b)
+	for l.said != nil {
+		line, _, found := bytes.Cut(l.all.Bytes()[l.told:], []byte("\n"))
+		if !found {
+			break
+		}
+		l.told += len(line) + 1
+		l.said(string(line))
+	}
+	return n, err
+}
+
+func (h *host) Run(ctx context.Context, command string, stdin io.Reader, said func(line string)) (string, error) {
 	s, err := h.NewSession()
 	if err != nil {
 		return "", problem.New("ssh-lost", "node", h.name, "detail", plain(err))
 	}
 	defer s.Close()
 	defer context.AfterFunc(ctx, func() { s.Close() })()
-	var out, errOut bytes.Buffer
+	out, errOut := lines{said: said}, bytes.Buffer{}
 	s.Stdin, s.Stdout, s.Stderr = stdin, &out, &errOut
 	if h.sudo {
 		command = "sudo -n sh -c " + Quote(command)
 	}
 	err = s.Run(command)
 	if err == nil {
-		return out.String(), nil
+		return out.all.String(), nil
 	}
-	said := strings.TrimSpace(errOut.String())
-	if h.sudo && strings.HasPrefix(said, "sudo:") {
+	complaint := strings.TrimSpace(errOut.String())
+	if h.sudo && strings.HasPrefix(complaint, "sudo:") {
 		return "", problem.New("ssh-no-root", "node", h.name)
 	}
 	var exit *ssh.ExitError
 	if !errors.As(err, &exit) || ctx.Err() != nil {
 		return "", problem.New("ssh-lost", "node", h.name, "detail", plain(err))
 	}
-	return out.String(), problem.New("node-command", "node", h.name, "detail", said)
+	return out.all.String(), problem.New("node-command", "node", h.name, "detail", complaint)
 }
 
 // Quote makes a text one word for a shell.

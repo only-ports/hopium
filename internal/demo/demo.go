@@ -29,6 +29,7 @@ import (
 
 	"github.com/only-ports/hopium/internal/app"
 	"github.com/only-ports/hopium/internal/fleet"
+	"github.com/only-ports/hopium/internal/gateconfig"
 	"github.com/only-ports/hopium/internal/probe"
 	"github.com/only-ports/hopium/internal/problem"
 	"github.com/only-ports/hopium/internal/remote"
@@ -57,6 +58,8 @@ type machine struct {
 	bbr      bool
 	failures int
 	seen     map[string]time.Time // when a profile has come
+	changed  time.Time            // when something was applied
+	taken    map[string]map[string]gateconfig.Taken
 }
 
 // New makes a world without servers.
@@ -182,15 +185,12 @@ func answer(ctx context.Context, config *tls.Config) net.Conn {
 	return here
 }
 
-func (m *machine) Run(ctx context.Context, command string, stdin io.Reader) (string, error) {
+func (m *machine) Run(ctx context.Context, command string, stdin io.Reader, said func(line string)) (string, error) {
 	if err := wait(ctx, m.pace/2); err != nil {
 		return "", err
 	}
 	if strings.Contains(command, "apply.sh") {
-		if err := wait(ctx, 4*m.pace); err != nil {
-			return "", err
-		}
-		return m.apply(stdin)
+		return m.apply(ctx, stdin, said)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -250,6 +250,9 @@ func (m *machine) look(paths []string) string {
 		say("LIST", base64.StdEncoding.EncodeToString([]byte(text)))
 		say("DESCRIPTION", base64.StdEncoding.EncodeToString([]byte(m.files[path.Dir(list)+"/description.yaml"])))
 	}
+	if text, err := json.Marshal(m.asked()); err == nil {
+		say("TAKEN", base64.StdEncoding.EncodeToString(text))
+	}
 	say("FIREWALL ufw")
 	for _, rule := range m.open {
 		say("OPEN", rule)
@@ -262,8 +265,28 @@ func (m *machine) look(paths []string) string {
 	return b.String()
 }
 
+// asked is what apps have taken: everybody comes some time after a change.
+func (m *machine) asked() map[string]map[string]gateconfig.Taken {
+	var c gateconfig.Config
+	for name, text := range m.files {
+		if path.Base(name) == "gate.json" {
+			_ = json.Unmarshal([]byte(text), &c)
+		}
+	}
+	if m.taken == nil {
+		m.taken = map[string]map[string]gateconfig.Taken{}
+	}
+	for id, l := range c.Lists {
+		mark := l.Mark()
+		if came := m.seen[id]; !came.IsZero() && time.Since(came) >= 12*m.pace && time.Since(m.changed) >= 30*m.pace && m.taken[id]["1"].Mark != mark {
+			m.taken[id] = map[string]gateconfig.Taken{"1": {At: time.Now().Unix(), Mark: mark}}
+		}
+	}
+	return m.taken
+}
+
 // apply does what the script on a real server does with the same files.
-func (m *machine) apply(stdin io.Reader) (string, error) {
+func (m *machine) apply(ctx context.Context, stdin io.Reader, said func(line string)) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	z, err := gzip.NewReader(stdin)
@@ -284,6 +307,24 @@ func (m *machine) apply(stdin io.Reader) (string, error) {
 			return "", err
 		}
 		stage[h.Name] = string(data)
+	}
+	steps := []string{"remove"}
+	if stage["want"] != "" {
+		steps = []string{"check", "files", "restart", "ports " + written(stage["ports"]), "people"}
+	}
+	if stage["restart"] == "" {
+		steps = slices.DeleteFunc(steps, func(s string) bool { return s == "restart" })
+	}
+	if m.failures > 0 {
+		steps = append(steps[:len(steps)-1], "back")
+	}
+	for _, step := range steps {
+		if said != nil {
+			said("STEP " + step)
+		}
+		if err := wait(ctx, m.pace); err != nil {
+			return "", err
+		}
 	}
 	if m.failures > 0 {
 		m.failures--
@@ -307,8 +348,19 @@ func (m *machine) apply(stdin io.Reader) (string, error) {
 		m.ports = nil
 		return "RESULT removed\n", nil
 	}
-	m.ports = strings.Split(strings.TrimSpace(stage["ports"]), "\n")
+	m.ports, m.changed = strings.Split(strings.TrimSpace(stage["ports"]), "\n"), time.Now()
 	return "RESULT applied\n", nil
+}
+
+// written turns lines like "tcp 443" into "443/tcp", as the script does.
+func written(ports string) string {
+	var out []string
+	for line := range strings.Lines(ports) {
+		if network, port, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
+			out = append(out, port+"/"+network)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // traffic is there a while after somebody has got a profile, as if they had connected.

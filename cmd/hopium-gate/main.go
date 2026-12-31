@@ -35,6 +35,7 @@ func main() {
 	flags.StringVar(&p.Xray, "xray", "/usr/local/lib/hopium-node/xray", "the program Xray")
 	flags.StringVar(&p.API, "api", "/run/hopium-node/api.sock", "the socket that controls Xray")
 	flags.StringVar(&p.State, "state", "/run/hopium-node/gate.state", "where to write which config is in use")
+	flags.StringVar(&p.Taken, "taken", "/run/hopium-node/taken.json", "where to write who has asked for a list")
 	_ = flags.Parse(os.Args[2:])
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

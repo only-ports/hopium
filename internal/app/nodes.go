@@ -16,6 +16,7 @@ import (
 	"github.com/only-ports/hopium/internal/module"
 	"github.com/only-ports/hopium/internal/node"
 	"github.com/only-ports/hopium/internal/problem"
+	"github.com/only-ports/hopium/internal/programs"
 	"github.com/only-ports/hopium/internal/remote"
 )
 
@@ -27,6 +28,7 @@ type visit struct {
 	plan    *node.Plan
 	config  *node.Config
 	data    []byte // the description the plan is made from
+	isAside bool   // it is a small part of something else, its steps are not told
 }
 
 // chosen returns the nodes a command is about: one or all.
@@ -127,12 +129,13 @@ func (a *App) prepare(ctx context.Context, name string) (*fleet.Editor, []*visit
 	}
 	var failed []error
 	var visits []*visit
-	a.step("connect")
 	for _, n := range nodes {
+		a.step("connect", "address", n.SSH)
 		m, err := a.Connect(ctx, n)
 		if err == nil {
 			v := &visit{node: n, machine: m}
 			visits = append(visits, v)
+			a.step("state")
 			v.state, err = node.Look(ctx, m)
 		}
 		if err != nil {
@@ -157,8 +160,10 @@ func (a *App) prepare(ctx context.Context, name string) (*fleet.Editor, []*visit
 			continue
 		}
 		v.node, v.data = f.Node(v.node.ID), data
+		a.step("programs", "xray", programs.XrayVersion)
 		v.plan, v.config, err = a.planFor(ctx, v.state, f, data, v.node)
-		if err == nil && len(v.plan.Restart) > 0 {
+		if err == nil && len(v.plan.Restart) > 0 && len(v.config.Sites) > 0 {
+			a.step("sites", "sites", strings.Join(v.config.Sites, ", "))
 			err = checkSites(ctx, v)
 		}
 		if err != nil {
@@ -233,7 +238,6 @@ func (a *App) printPlan(p *node.Plan) {
 
 func (a *App) carryOut(ctx context.Context, v *visit) error {
 	a.say("%s: applying...", v.plan.Name)
-	a.step("apply")
 	if err := a.put(ctx, v); err != nil {
 		return err
 	}
@@ -373,7 +377,6 @@ func (a *App) ApplyPlan(ctx context.Context, id, plan string) error {
 	if v.plan.Empty() {
 		return nil
 	}
-	a.step("apply")
 	if err := a.put(ctx, v); err != nil {
 		return err
 	}
@@ -604,6 +607,7 @@ func (a *App) RemoveServer(ctx context.Context, name string, gone bool) error {
 		a.spread(ctx)
 		return err
 	}
+	a.step("connect", "address", n.SSH)
 	m, err := a.Connect(ctx, n)
 	if err != nil {
 		return err

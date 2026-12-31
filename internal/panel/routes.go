@@ -123,17 +123,25 @@ func (p *Panel) applyAll(_ *request, in api.Mark) (api.None, error) {
 			p.mu.Lock()
 			p.jobs[id] = j
 			p.mu.Unlock()
-			if err := p.do(ctx, id, w.Node.Title(), j, func(ctx context.Context, a *app.App) error { return a.Bring(ctx, id) }); err != nil {
+			if err := p.do(ctx, id, w.Node.Title(), j, func(ctx context.Context, a *app.App) error {
+				err := a.Bring(ctx, id)
+				if err == nil && i == len(list)-1 { // all of them are ready, now apps may learn about it
+					if err := a.Spread(ctx); err != nil {
+						p.Log.Println("lists:", err)
+					}
+				}
+				return err
+			}); err != nil {
 				p.mu.Lock()
 				for _, rest := range list[i+1:] {
 					delete(p.jobs, rest.Node.ID)
 				}
 				p.mu.Unlock()
+				if err := p.app().Spread(ctx); err != nil { // about those that did work
+					p.Log.Println("lists:", err)
+				}
 				break
 			}
-		}
-		if err := p.app().Spread(ctx); err != nil {
-			p.Log.Println("lists:", err)
 		}
 		p.lookAround(ctx, "")
 	})

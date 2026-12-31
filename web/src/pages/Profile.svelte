@@ -8,6 +8,7 @@
   import Dialog from "../parts/Dialog.svelte";
   import Field from "../parts/Field.svelte";
   import Icon from "../parts/Icon.svelte";
+  import Info from "../parts/Info.svelte";
   import LimitField from "../parts/LimitField.svelte";
   import Page from "../parts/Page.svelte";
   import Picks from "../parts/Picks.svelte";
@@ -117,6 +118,11 @@
       <div><dt><Icon name="calendar" size={14} />{t("until.label")}</dt><dd>{profile.until ? words.day(profile.until) : t("until.none")}{#if profile.until && !profile.ownUntil}<span class="muted small">{t("until.group")}</span>{/if}</dd></div>
       {#if group}<div><dt><Icon name="people" size={14} />{t("access.group")}</dt><dd><a href="/access/groups/{group.id}">{group.name}</a></dd></div>{/if}
       <div><dt><Icon name="route" size={14} />{t("groups.routes")}</dt><dd>{#each routes as r (r.id)}<a href="/routes/{r.id}">{r.name}</a>{:else}—{/each}{#if profile.ownRoutes}<span class="muted small">{t("routes.own")}</span>{/if}</dd></div>
+      <div><dt><Icon name="refresh" size={14} />{t("access.settings")}<Info text={t("access.takenAbout")} /></dt><dd>
+        {#each profile.taken as x (`${x.phone} ${x.page}`)}
+          <span class="taken">{#if x.page || x.phone}<span class="muted small">{x.page ? t("access.byPage") : t("access.client", { n: x.phone })}</span>{/if}<Status health={{ level: x.fresh ? "good" : "warning", text: x.fresh ? "access.fresh" : "access.stale" }} values={{ time: words.moment(x.at) }} /></span>
+        {:else}<span class="muted">{t("access.neverAsked")}</span>{/each}
+      </dd></div>
     </dl>
   </div>
   <Problems list={loading.problems} />

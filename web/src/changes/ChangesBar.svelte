@@ -11,6 +11,7 @@
   import { toasts } from "../toasts.svelte.ts";
   import { t } from "../words.svelte.ts";
   import ChangeList from "./ChangeList.svelte";
+  import JobLog from "./JobLog.svelte";
 
   const task = new Task();
   const undoing = new Task();
@@ -76,6 +77,7 @@
             <span class={["status", { danger: state === "failed", off: state === "queued" }]}>{#if state === "running"}<span class="waiting"><Icon name="loader" size={14} /></span>{:else if state === "failed"}<Icon name="error" size={14} />{:else if state === "done"}<Icon name="check" size={14} />{/if}{t(words[state])}</span>
           {:else if w.cut}<span class="muted small">{t("plan.cut", { count: w.cut })}</span>{/if}
         </h3>
+        {#if job?.steps.length && (job.state === "running" || job.state === "failed")}<JobLog {job} />{/if}
         {#if job?.state === "failed"}<Problems list={job.problems} />{:else if !isStarted}<ChangeList list={w.changes} {server} />{/if}
       </section>
     {/each}

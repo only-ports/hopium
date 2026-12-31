@@ -95,7 +95,7 @@ profiles:
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &site{TB: t, air: &phone.Air{}, fleet: f, lists: newLists(gateconfig.Config{})}
+	s := &site{TB: t, air: &phone.Air{}, fleet: f, lists: newLists(gateconfig.Config{}, "")}
 	if s.entry, err = mods.Bind(keys.Seed{7}, f.Nodes[0], f.Nodes[0].Entries[0]); err != nil {
 		t.Fatal(err)
 	}
