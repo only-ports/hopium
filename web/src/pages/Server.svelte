@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Entry } from "../api.ts";
+  import type { Entry, Problem } from "../api.ts";
   import { call } from "../call.ts";
   import JobLog from "../changes/JobLog.svelte";
   import { fleet, hasAlso, healthOf, isBad, isBlocking, isWaiting, networksOf, rivalOf, siteOf } from "../fleet.svelte.ts";
@@ -40,7 +40,9 @@
   const known = $derived(look?.problems.find((p) => p.code === "host-key-changed" || p.code === "host-key-new")?.values?.key);
   /** Nobody gets in while the firewall is closed, so this comes before everything else. */
   const closed = $derived(look?.advice.find((a) => a.code === "advice-firewall"));
-  const advice = $derived(look?.advice.filter((a) => a !== closed && !isBlocking(a)) ?? []);
+  /** Nobody can knock at a port of UDP, but the panel has come in there with a key of its own. */
+  const isOpen = (a: Problem) => a.code === "advice-udp" && server.entries.some((e) => String(e.port) === a.values?.port && e.check?.state === "works" && fleet.protocol(e.protocol)?.network === "udp");
+  const advice = $derived(look?.advice.filter((a) => a !== closed && !isBlocking(a) && !isOpen(a)) ?? []);
   let isLogOpen = $state(false);
 
   const improving = new Task();
